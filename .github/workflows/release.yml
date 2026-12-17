@@ -40,8 +40,8 @@ jobs:
       - name: Gerar o programa
         run: >
           pyinstaller --noconfirm --clean --log-level WARN
-          --onedir --windowed --name Ponte --icon packaging/ponte.ico
-          --paths src --collect-submodules ponte
+          --onedir --windowed --name Ponte --icon ${{ github.workspace }}/packaging/ponte.ico
+          --paths ${{ github.workspace }}/src --collect-submodules ponte
           --collect-submodules pymobiledevice3 --collect-data pymobiledevice3 --copy-metadata pymobiledevice3
           --collect-all pillow_heif --hidden-import qrcode --hidden-import PIL.Image
           --hidden-import iphone_backup_decrypt --hidden-import sqlite3
@@ -49,7 +49,7 @@ jobs:
           --exclude-module IPython --exclude-module jedi --exclude-module matplotlib
           --exclude-module pandas --exclude-module scipy
           --distpath dist --workpath build --specpath build
-          packaging/launcher.py
+          ${{ github.workspace }}/packaging/launcher.py
       - name: Runtime Visual C++ (redistribuível oficial)
         run: |
           New-Item -ItemType Directory -Force build/redist | Out-Null
@@ -93,7 +93,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --log-level WARN
           --onedir --windowed --name Ponte
-          --paths src --collect-submodules ponte
+          --paths ${{ github.workspace }}/src --collect-submodules ponte
           --collect-submodules pymobiledevice3 --collect-data pymobiledevice3 --copy-metadata pymobiledevice3
           --collect-all pillow_heif --hidden-import qrcode --hidden-import PIL.Image
           --hidden-import iphone_backup_decrypt --hidden-import sqlite3
@@ -101,7 +101,7 @@ jobs:
           --exclude-module IPython --exclude-module jedi --exclude-module matplotlib
           --exclude-module pandas --exclude-module scipy
           --distpath dist --workpath build --specpath build
-          packaging/launcher.py
+          ${{ github.workspace }}/packaging/launcher.py
       - name: Empacotar
         run: |
           pkg=ponte-linux-x86_64
