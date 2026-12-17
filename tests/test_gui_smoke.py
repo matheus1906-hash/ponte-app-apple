@@ -91,7 +91,8 @@ def test_browse_download_upload_filters(app, tmp_path):
 
     # pastas da câmera continuam disponíveis
     win.open_place(DCIM)
-    assert wait_until(app, lambda: win.place == DCIM and win.cwd == "/DCIM")
+    # espera a pasta terminar de carregar (senão a listagem é cancelada pela próxima navegação)
+    assert wait_until(app, lambda: win.place == DCIM and win.cwd == "/DCIM" and win.model.rowCount() == 2)
     win.navigate("/DCIM/100APPLE")
     assert wait_until(app, lambda: win.model.rowCount() == 19)
     win.set_view_mode("list", save=False)
@@ -110,7 +111,7 @@ def test_browse_download_upload_filters(app, tmp_path):
     assert win.proxy.rowCount() == 1
     win.proxy.set_kind("all")
     win.go_back()
-    assert win.cwd == "/DCIM" and win.model.rowCount() > 0
+    assert win.cwd == "/DCIM" and win.model.rowCount() == 2  # do cache: aparece na hora
     win.close()
 
 
@@ -220,7 +221,9 @@ def test_apple_service_hiccup_does_not_replace_screen(app, tmp_path):
     win.poll_devices()
     wait_until(app, lambda: state["fail"] == 0)
     wait_until(app, lambda: False, 0.3)
-    assert win.content.currentWidget() is win.browser and not win.banner.isVisible()
+    assert win.content.currentWidget() is win.browser
+    # (a faixa pode estar mostrando o aviso de fotos só no iCloud da demo — nunca o erro da Apple)
+    assert not (win.banner.isVisible() and win.banner.text.text().startswith("O serviço da Apple"))
 
     # serviço fora do ar sem pasta aberta: mostra o aviso só depois de 3 falhas...
     win._on_current_device_gone()

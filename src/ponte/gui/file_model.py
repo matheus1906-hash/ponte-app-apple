@@ -166,23 +166,30 @@ class FileProxy(QSortFilterProxyModel):
         self._kinds: set[str] | None = None
         self._group: tuple[str, str] | None = None  # (modo, chave): ex. ("month", "2026-12")
 
+    def _refilter(self, change) -> None:
+        """Aplica uma mudança de filtro (API nova do Qt 6.10+, com alternativa para versões antigas)."""
+        if hasattr(self, "beginFilterChange"):
+            self.beginFilterChange()
+            change()
+            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        else:
+            change()
+            self.invalidateFilter()
+
     def set_text(self, text: str) -> None:
         text = text.strip().casefold()
         if text != self._text:
-            self._text = text
-            self.invalidateFilter()
+            self._refilter(lambda: setattr(self, "_text", text))
 
     def set_kind(self, key: str) -> None:
         kinds = KIND_FILTERS.get(key)
         if kinds != self._kinds:
-            self._kinds = kinds
-            self.invalidateFilter()
+            self._refilter(lambda: setattr(self, "_kinds", kinds))
 
     def set_group(self, mode: str | None, key: str | None) -> None:
         group = (mode, key) if mode and key else None
         if group != self._group:
-            self._group = group
-            self.invalidateFilter()
+            self._refilter(lambda: setattr(self, "_group", group))
 
     @property
     def filtering(self) -> bool:
