@@ -10,6 +10,10 @@ Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
 
 > No Windows, o SmartScreen pode mostrar "Editor desconhecido", porque o instalador ainda não tem assinatura digital. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 
+## Novidades da 1.5.4
+
+- Wi‑Fi: o campo do endereço mostra o começo do link.
+
 ## Novidades da 1.5.3
 
 - Janela do Wi‑Fi: fundo escuro na área com rolagem e endereço completo num campo que dá para selecionar.

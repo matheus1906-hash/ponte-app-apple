@@ -262,6 +262,7 @@ class WifiDialog(QDialog):
             return
         url = self.server.url(self.server._bind)
         self.url.setText(url)
+        self.url.setCursorPosition(0)  # mostra o começo (http://192.168…), não o fim
         pm = qr_pixmap(url, 220)
         if pm is None:
             self.qr.setText("Digite no Safari do iPhone\no endereço abaixo")
