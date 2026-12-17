@@ -126,7 +126,7 @@ python -m pytest      # 120+ testes: núcleo, backend iOS simulado, CLI e interf
 ```
 
 - **Gerar o instalador do Windows localmente:** dê dois cliques em `GERAR_PONTE_EXE.bat`.
-- **Publicar uma versão:** crie uma tag `vX.Y.Z`. O GitHub Actions roda os testes no Windows e no Linux, gera o instalador, o pacote do Linux e as capturas de tela, e publica a Release.
+- **Publicar uma versão:** atualize `__version__` em `src/ponte/__init__.py` e as notas em `docs/RELEASE.md`, e faça um commit no `main` com **`[release]`** na mensagem (ou crie uma tag `vX.Y.Z`). O GitHub Actions roda os testes no Windows e no Linux, gera o instalador, o pacote do Linux e as capturas de tela, e publica a Release.
 
 ```
 src/ponte/
