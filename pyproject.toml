@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ponte"
+version = "1.5.0"
+description = "Transfira arquivos entre iPhone/iPad e Windows/Linux por cabo USB, sem nuvem."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Matheus Medeiros Barros" }]
+dependencies = [
+    "pymobiledevice3>=4.0",
+    "PySide6-Essentials>=6.6",
+    "qrcode>=7.4",
+    "Pillow>=10.0",
+    "pillow-heif>=0.16",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.3"]
+
+[project.scripts]
+ponte-cli = "ponte.cli:main"
+
+[project.gui-scripts]
+ponte = "ponte.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/matheus1906-hash"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"

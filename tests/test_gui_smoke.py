@@ -1,0 +1,271 @@
+"""Testes da interface (rodam sem tela, com aparelhos simulados).
+
+São pulados automaticamente quando o PySide6 não está instalado.
+"""
+
+import os
+import time
+
+import pytest
+
+pytest.importorskip("PySide6")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def app():
+    application = QApplication.instance() or QApplication([])
+    from ponte.gui.theme import apply_theme
+
+    apply_theme(application)
+    return application
+
+
+def wait_until(app, cond, timeout=10.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        app.processEvents()
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def make_window(tmp_path, manager=None):
+    # preferências num arquivo temporário: os testes nunca mexem nas suas configurações
+    os.environ["PONTE_SETTINGS_INI"] = str(tmp_path / "ponte-test.ini")
+    from ponte.core.backend_mock import create_demo_manager
+    from ponte.gui.main_window import MainWindow
+
+    manager = manager or create_demo_manager(tmp_path / "devices")
+    win = MainWindow(lambda: manager, demo=True)
+    win.settings.ask_folder = False
+    win.settings.download_dir = str(tmp_path / "baixados")
+    win.settings.import_dir = str(tmp_path / "importados")
+    win.show()
+    return win, manager
+
+
+def test_browse_download_upload_filters(app, tmp_path):
+    from PySide6.QtCore import QItemSelectionModel
+
+    from ponte.gui.main_window import DCIM, GALLERY
+
+    win, _ = make_window(tmp_path)
+    # abre na Galeria: todas as pastas do DCIM juntas, mais recente primeiro
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
+    assert win.place == GALLERY and win.cwd == "/"
+    win.sort_combo.setCurrentIndex(0)
+    first = win.proxy.index(0, 0).data(win_entry_role())
+    assert first.path.startswith("/DCIM/101APPLE/")  # a foto de ontem aparece primeiro
+
+    # uma foto só, na GRADE (regressão: antes só existia "Baixar tudo")
+    win.set_view_mode("grid", save=False)
+    win.table.selectionModel().select(win.proxy.index(0, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    assert len(win.selected_entries()) == 1
+    assert win.btn_download.text() == "Baixar 1 selecionado" and win.btn_download_all.isVisible()
+    win.download_selected()
+    assert wait_until(app, lambda: win.active_job is None and not win.queue, 20)
+    assert [p.name for p in (tmp_path / "baixados").iterdir()] == [first.name]
+
+    # grupo de 3 escolhidas no modo "Selecionar"
+    win.btn_select.setChecked(True)
+    for r in (1, 2, 3):
+        win.table.selectionModel().select(win.proxy.index(r, 0), QItemSelectionModel.SelectionFlag.Select)
+    assert len(win.selected_entries()) == 4
+    win.btn_select.setChecked(False)
+    win.table.clearSelection()
+
+    # agrupar por dia: aparecem "Hoje"/"Ontem"
+    win.group_combo.setCurrentIndex(win.group_combo.findData("day"))
+    labels = [win.group_pick.itemText(i) for i in range(win.group_pick.count())]
+    assert labels[0].startswith("Todos (23)") and len(labels) > 3  # vários dias diferentes
+    win.group_pick.setCurrentIndex(1)
+    assert 0 < win.proxy.rowCount() < 23
+    win.group_combo.setCurrentIndex(0)
+    assert win.proxy.rowCount() == 23
+    # a Fototeca diz 60 itens e só ~23 estão no aparelho: aparece o aviso do iCloud
+    assert wait_until(app, lambda: win.banner.isVisible() and "iCloud" in win.banner.text.text(), 10)
+
+    # pastas da câmera continuam disponíveis
+    win.open_place(DCIM)
+    assert wait_until(app, lambda: win.place == DCIM and win.cwd == "/DCIM")
+    win.navigate("/DCIM/100APPLE")
+    assert wait_until(app, lambda: win.model.rowCount() == 19)
+    win.set_view_mode("list", save=False)
+    win.table.selectAll()
+    assert len(win.selected_entries()) == 19
+
+    src = tmp_path / "enviar.txt"
+    src.write_text("olá iPhone")
+    win.upload_paths([src])
+    assert wait_until(app, lambda: any(e.name == "enviar.txt" for e in win.model.entries()), 20)
+
+    win.search.setText("IMG_000")
+    assert win.proxy.rowCount() == 9
+    win.search.clear()
+    win.proxy.set_kind("videos")
+    assert win.proxy.rowCount() == 1
+    win.proxy.set_kind("all")
+    win.go_back()
+    assert win.cwd == "/DCIM" and win.model.rowCount() > 0
+    win.close()
+
+
+def win_entry_role():
+    from ponte.gui.file_model import ENTRY_ROLE
+
+    return ENTRY_ROLE
+
+
+def test_files_app_via_backup(app, tmp_path, monkeypatch):
+    from ponte.gui import main_window
+    from ponte.gui.main_window import FILES_APP
+
+    monkeypatch.setattr(main_window.FilesAppDialog, "exec", lambda self: 1)
+    win, manager = make_window(tmp_path)
+    win.settings.backup_dir = str(tmp_path / "copias")
+    assert wait_until(app, lambda: win.session is not None)
+    win.open_place(FILES_APP)  # sem cópia: oferece fazer, faz e abre
+    assert wait_until(app, lambda: win.place == FILES_APP and win.model.rowCount() >= 3, 20)
+    assert manager.calls.get("backup") == 1
+    assert win.banner.isVisible() and "Atualizar" in win.banner.button.text()
+    assert not win.btn_upload.isVisible() and not win.btn_delete.isVisible()  # somente leitura
+    win.navigate("/Downloads")
+    assert wait_until(app, lambda: any(e.name == "projeto.zip" for e in win.model.entries()))
+    zip_row = next(r for r in range(win.proxy.rowCount())
+                   if win.proxy.index(r, 0).data(win_entry_role()).name == "projeto.zip")
+    from PySide6.QtCore import QItemSelectionModel
+
+    win.table.selectionModel().select(win.proxy.index(zip_row, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    win.download_selected()
+    assert wait_until(app, lambda: win.active_job is None and not win.queue, 20)
+    got = tmp_path / "baixados" / "projeto.zip"
+    original = tmp_path / "devices" / "DEMO-IPHONE-0001" / "files_app" / "Downloads" / "projeto.zip"
+    assert got.read_bytes() == original.read_bytes()
+    win.close()
+
+
+def test_import_new_photos_twice(app, tmp_path, monkeypatch):
+    from ponte.gui import main_window
+
+    monkeypatch.setattr(main_window.ImportDialog, "exec", lambda self: 1)
+    win, _ = make_window(tmp_path)
+    assert wait_until(app, lambda: win.session is not None)
+    win.import_new_photos()
+    assert wait_until(app, lambda: win.active_job is None and not win.queue, 20)
+    imported = [p for p in (tmp_path / "importados").rglob("*") if p.is_file() and not p.name.startswith(".")]
+    assert len(imported) == 23  # inclui os originais baixados do iCloud (CPLAssets)
+    win.import_new_photos()
+    assert wait_until(app, lambda: win.active_job is None and not win.queue, 20)
+    assert "Tudo em dia" in win.transfer_card.title.text()
+    win.close()
+
+
+def test_no_retry_storm_when_apps_fail(app, tmp_path):
+    """Regressão da v1.0: falha ao listar apps virava um laço de ~80 tentativas/s."""
+    from ponte.core.backend import DeviceLockedError
+    from ponte.core.backend_mock import create_demo_manager
+
+    manager = create_demo_manager(tmp_path / "devices")
+    calls = {"apps": 0}
+
+    def locked(udid):
+        calls["apps"] += 1
+        raise DeviceLockedError("bloqueado")
+
+    manager.list_shared_apps = locked
+    win, _ = make_window(tmp_path, manager)
+    assert wait_until(app, lambda: win.session is not None)
+    wait_until(app, lambda: False, timeout=3.0)  # deixa o tempo passar
+    assert calls["apps"] <= 1
+    assert manager.calls.get("list_devices", 0) <= 4  # só o timer de 2,5 s
+    assert "tente de novo" in win.apps_hint.text()
+    win.close()
+
+
+def test_wifi_dialog_starts_and_stops(app, tmp_path):
+    from ponte.gui.wifi_dialog import WifiDialog
+
+    dlg = WifiDialog(tmp_path / "inbox", bind="127.0.0.1")  # local: não aciona o Firewall
+    assert dlg.server.running and dlg.server.token in dlg.url.text()
+    dlg.done(0)
+    assert not dlg.server.running
+
+
+def test_apple_service_hiccup_does_not_replace_screen(app, tmp_path):
+    """Regressão da v1.1: uma falha do serviço da Apple mostrava "falta um componente" para sempre."""
+    from ponte.core.backend import BackendUnavailableError
+    from ponte.core.backend_mock import create_demo_manager
+
+    manager = create_demo_manager(tmp_path / "devices")
+    real = manager.list_devices
+    state = {"fail": 0}
+
+    def flaky():
+        if state["fail"]:
+            state["fail"] -= 1
+            raise BackendUnavailableError("serviço ocupado")
+        return real()
+
+    manager.list_devices = flaky
+    win, _ = make_window(tmp_path, manager)
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() > 0)
+
+    # uma falha isolada com pasta aberta: nada muda na tela
+    state["fail"] = 1
+    win._poll_busy = False
+    win.poll_devices()
+    wait_until(app, lambda: state["fail"] == 0)
+    wait_until(app, lambda: False, 0.3)
+    assert win.content.currentWidget() is win.browser and not win.banner.isVisible()
+
+    # serviço fora do ar sem pasta aberta: mostra o aviso só depois de 3 falhas...
+    win._on_current_device_gone()
+    for _ in range(3):
+        win._on_poll_error(BackendUnavailableError("parado"))
+    assert win._backend_missing and win.content.currentWidget() is win.empty
+    # ...e sai sozinho quando o serviço volta
+    win._poll_busy = False
+    win.poll_devices()
+    assert wait_until(app, lambda: win.session is not None and win.content.currentWidget() is win.browser)
+    win.close()
+
+
+def test_full_explorer_and_media_root(app, tmp_path, monkeypatch):
+    from ponte.gui import main_window
+    from ponte.gui.main_window import EXPLORER, MEDIA_ROOT
+
+    monkeypatch.setattr(main_window.FilesAppDialog, "exec", lambda self: 1)
+    win, manager = make_window(tmp_path)
+    win.settings.backup_dir = str(tmp_path / "copias")
+    assert wait_until(app, lambda: win.session is not None)
+
+    win.open_place(MEDIA_ROOT)  # raiz da área de mídia: DCIM e PhotoData aparecem
+    assert wait_until(app, lambda: win.place == MEDIA_ROOT and win.cwd == "/" and win.model.rowCount() >= 2)
+    assert {"DCIM", "PhotoData"} <= {e.name for e in win.model.entries()}
+
+    win.open_place(EXPLORER)  # sem cópia: faz o backup e abre o explorador completo
+    assert wait_until(app, lambda: win.place == EXPLORER and win.model.rowCount() >= 3, 20)
+    names = {e.name for e in win.model.entries()}
+    assert "Apps" in names and "No meu iPhone (app Arquivos)" in names
+    win.navigate("/Apps")
+    assert wait_until(app, lambda: any("Chat Exemplo" in e.name for e in win.model.entries()))
+    win.navigate("/Sistema")
+    assert wait_until(app, lambda: win.model.rowCount() > 0)
+    assert all("Keychain" not in e.name for e in win.model.entries())
+    win.close()
+
+
+def test_no_device_screen_is_not_stuck_and_text_fits(app, tmp_path):
+    """Regressão da v1.4: sem iPhone, a tela ficava em "Procurando aparelhos…" e o texto cortado."""
+    from ponte.core.backend_mock import FolderDeviceManager
+
+    win, _ = make_window(tmp_path, FolderDeviceManager({}))
+    assert wait_until(app, lambda: win.empty.title.text() == "Conecte seu iPhone ou iPad")
+    text = win.empty.text
+    needed = text.heightForWidth(text.width())
+    assert text.height() >= needed - 2  # o rótulo recebeu altura para todas as linhas
+    win.close()

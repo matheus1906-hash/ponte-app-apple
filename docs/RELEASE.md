@@ -1,0 +1,23 @@
+## Downloads
+
+| Sistema | Arquivo | Como instalar |
+|---|---|---|
+| **Windows 10/11** | `Ponte-Setup-*.exe` | Dois cliques. O instalador também instala o runtime Visual C++ e o componente da Apple (Apple Devices). |
+| **Linux** (x86_64, glibc ≥ 2.35) | `ponte-linux-x86_64.tar.gz` | Extraia e rode `./install.sh`, ou use o comando de uma linha do README. |
+| **Linux em outra arquitetura** (ARM, musl…) | — | `install.sh --source` (instala pelo código-fonte) |
+
+Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
+
+> No Windows, o SmartScreen pode mostrar "Editor desconhecido", porque o instalador ainda não tem assinatura digital. Clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+## Novidades da 1.5
+
+- **Instalador próprio para Windows:** instala o Ponte, o runtime da Microsoft e o componente da Apple, cria a regra do Firewall só para redes privadas e os atalhos.
+- **Wi‑Fi mais seguro:**
+  - escuta só na rede escolhida;
+  - trava no primeiro iPhone que abrir a página;
+  - desliga sozinho após 30 minutos sem uso;
+  - não tem limite de tamanho de arquivo.
+- **Explorador completo (backup):** mostra o app Arquivos ("No meu iPhone"), os dados de cada app, os grupos de apps e o sistema.
+- **Galeria por data de criação** (as mais recentes primeiro), com agrupamento por dia, mês ou ano e aviso de fotos que estão só no iCloud.
+- Correções: a seleção na grade passou a funcionar, e a tela "Procurando aparelhos" não fica mais presa nem com o texto cortado.
