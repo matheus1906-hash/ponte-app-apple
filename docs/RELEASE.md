@@ -10,6 +10,10 @@ Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
 
 > No Windows, o SmartScreen pode mostrar "Editor desconhecido", porque o instalador ainda não tem assinatura digital. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 
+## Novidades da 1.5.1
+
+- Barra lateral: nomes mais curtos (Galeria, Pastas da câmera, Toda a mídia, No meu iPhone, Explorador completo), sem texto cortado nem barra de rolagem lateral.
+
 ## Novidades da 1.5
 
 - **Instalador próprio para Windows:** instala o Ponte, o runtime da Microsoft e o componente da Apple, cria a regra do Firewall só para redes privadas e os atalhos.

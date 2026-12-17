@@ -130,11 +130,11 @@ class Place:
     name: str = "Galeria"
 
 
-GALLERY = Place("gallery", None, "Galeria (todas as fotos)")
-DCIM = Place("media", None, "Pastas da câmera (DCIM)")
-FILES_APP = Place("files", None, "No meu iPhone (app Arquivos)")
-MEDIA_ROOT = Place("media_root", None, "Armazenamento de mídia (completo)")
-EXPLORER = Place("backup_all", None, "Explorador completo (backup)")
+GALLERY = Place("gallery", None, "Galeria")
+DCIM = Place("media", None, "Pastas da câmera")
+FILES_APP = Place("files", None, "No meu iPhone")
+MEDIA_ROOT = Place("media_root", None, "Toda a mídia")
+EXPLORER = Place("backup_all", None, "Explorador completo")
 BACKUP_PLACES = ("files", "backup_all")
 
 
@@ -331,6 +331,8 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.places_label)
         self.places = QListWidget()
         self.places.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.places.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.places.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.places.setIconSize(QSize(20, 20))
         for place, icon, tip in (
                 (GALLERY, "image", "Todas as fotos e vídeos juntos, do mais recente ao mais antigo"),
@@ -352,6 +354,8 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.apps_label)
         self.apps = QListWidget()
         self.apps.setIconSize(QSize(20, 20))
+        self.apps.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.apps.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.apps.itemClicked.connect(self._on_place_clicked)
         lay.addWidget(self.apps, 1)
         self.apps_hint = QLabel()
