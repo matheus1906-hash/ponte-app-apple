@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
@@ -136,9 +137,10 @@ class WifiDialog(QDialog):
         self.ip_combo.setToolTip("Se o iPhone não abrir a página, tente outro endereço")
         left.addWidget(self.ip_combo)
         url_row = QHBoxLayout()
-        self.url = QLabel()
+        # Campo somente leitura: o endereço inteiro cabe (rola dentro do campo) e dá para selecionar.
+        self.url = QLineEdit()
         self.url.setObjectName("urlLabel")
-        self.url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.url.setReadOnly(True)
         copy = QPushButton(line_icon("copy", TEXT, 16), "")
         copy.setToolTip("Copiar endereço")
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.url.text()))
@@ -193,11 +195,12 @@ class WifiDialog(QDialog):
         # a janela pode ficar mais baixa que o conteúdo. Antes, o Qt espremia a coluna e o
         # QR code ficava por cima das instruções; agora aparece uma barra de rolagem.
         left_box = QWidget()
-        left_box.setFixedWidth(300)
+        left_box.setFixedWidth(320)
         left_box.setLayout(left)
         right_box = QWidget()
         right_box.setLayout(right)
         body_widget = QWidget()
+        body_widget.setObjectName("scrollBody")
         body = QHBoxLayout(body_widget)
         body.setContentsMargins(0, 0, 8, 0)
         body.setSpacing(24)
@@ -208,6 +211,8 @@ class WifiDialog(QDialog):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(body_widget)
+        scroll.viewport().setAutoFillBackground(False)
+        body_widget.setAutoFillBackground(False)
         self.scroll = scroll
 
         close = QPushButton("Fechar e desligar")

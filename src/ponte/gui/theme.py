@@ -117,6 +117,9 @@ QProgressBar::chunk {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:
 #chip:checked {{ background: {ACCENT_SOFT}; border-color: {ACCENT}; color: {TEXT}; }}
 #qrBox {{ background: white; border-radius: 16px; }}
 #urlLabel {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 8px; padding: 8px 10px; font-family: Consolas, monospace; }}
+QScrollArea, QScrollArea > QWidget > QWidget#scrollBody {{ background: transparent; border: none; }}
+QLineEdit#urlLabel {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 8px; padding: 7px 10px;
+                     font-family: Consolas, "DejaVu Sans Mono", monospace; }}
 #toast {{ background: {SURFACE_3}; border: 1px solid {BORDER}; border-radius: 10px; padding: 10px 16px; }}
 
 QMenu {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 10px; padding: 6px; }}
