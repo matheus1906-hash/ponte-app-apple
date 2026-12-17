@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QImage, QPa
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
+    QFrame,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -70,7 +72,8 @@ class WifiDialog(QDialog):
     def __init__(self, inbox: Path, parent: QWidget | None = None, bind: str | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Ponte — Wi‑Fi")
-        self.setMinimumSize(760, 540)
+        self.setMinimumSize(720, 460)
+        self.resize(880, 640)
         self.inbox = Path(inbox)
         self._bridge = _Bridge(self)
         self._bridge.event.connect(self._on_event, Qt.ConnectionType.QueuedConnection)
@@ -116,12 +119,14 @@ class WifiDialog(QDialog):
         self.qr = QLabel()
         self.qr.setObjectName("qrBox")
         self.qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.qr.setFixedSize(260, 260)
+        self.qr.setFixedSize(236, 236)
         left.addWidget(self.qr, 0, Qt.AlignmentFlag.AlignHCenter)
         steps = QLabel("1. Abra a <b>Câmera</b> do iPhone e aponte para o código<br>"
                        "2. Toque no link amarelo (abre no Safari)<br>"
                        "3. Toque em <b>Escolher arquivos</b> → <b>Escolher arquivo</b>")
         steps.setObjectName("emptyText")
+        steps.setWordWrap(True)
+        self.steps = steps
         left.addWidget(steps)
         self.ip_combo = QComboBox()
         for ip in ([self._fixed_bind] if self._fixed_bind else self._ips):
@@ -184,10 +189,26 @@ class WifiDialog(QDialog):
         add.clicked.connect(self._add_shared)
         right.addWidget(add)
 
-        body = QHBoxLayout()
+        # O conteúdo fica numa área com rolagem: em telas pequenas ou com zoom (125%/150%)
+        # a janela pode ficar mais baixa que o conteúdo. Antes, o Qt espremia a coluna e o
+        # QR code ficava por cima das instruções; agora aparece uma barra de rolagem.
+        left_box = QWidget()
+        left_box.setFixedWidth(300)
+        left_box.setLayout(left)
+        right_box = QWidget()
+        right_box.setLayout(right)
+        body_widget = QWidget()
+        body = QHBoxLayout(body_widget)
+        body.setContentsMargins(0, 0, 8, 0)
         body.setSpacing(24)
-        body.addLayout(left, 0)
-        body.addLayout(right, 1)
+        body.addWidget(left_box, 0)
+        body.addWidget(right_box, 1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(body_widget)
+        self.scroll = scroll
 
         close = QPushButton("Fechar e desligar")
         close.clicked.connect(self.accept)
@@ -202,7 +223,7 @@ class WifiDialog(QDialog):
         lay.setSpacing(12)
         lay.addWidget(title)
         lay.addWidget(sub)
-        lay.addLayout(body, 1)
+        lay.addWidget(scroll, 1)
         lay.addLayout(foot)
         self._refresh_url()
 
@@ -236,7 +257,7 @@ class WifiDialog(QDialog):
             return
         url = self.server.url(self.server._bind)
         self.url.setText(url)
-        pm = qr_pixmap(url, 240)
+        pm = qr_pixmap(url, 220)
         if pm is None:
             self.qr.setText("Digite no Safari do iPhone\no endereço abaixo")
         else:

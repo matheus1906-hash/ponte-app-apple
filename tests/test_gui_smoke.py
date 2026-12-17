@@ -272,3 +272,18 @@ def test_no_device_screen_is_not_stuck_and_text_fits(app, tmp_path):
     needed = text.heightForWidth(text.width())
     assert text.height() >= needed - 2  # o rótulo recebeu altura para todas as linhas
     win.close()
+
+
+def test_wifi_dialog_never_overlaps_qr_and_steps(app, tmp_path):
+    """Regressão da v1.5.1: em telas pequenas/com zoom o QR code ficava por cima das instruções."""
+    from ponte.gui.wifi_dialog import WifiDialog
+
+    dlg = WifiDialog(tmp_path / "inbox", bind="127.0.0.1")
+    dlg.show()
+    dlg._on_event("client", {"ip": "192.168.1.21"})  # mostra também o botão "Liberar"
+    for size in ((720, 460), (880, 640)):
+        dlg.resize(*size)
+        wait_until(app, lambda: False, 0.2)
+        assert dlg.qr.geometry().bottom() < dlg.steps.geometry().top(), size
+        assert dlg.steps.geometry().bottom() <= dlg.url.geometry().top(), size
+    dlg.done(0)
