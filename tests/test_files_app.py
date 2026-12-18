@@ -193,3 +193,27 @@ def test_files_scope_ignores_other_domains(tmp_path):
     write_fake_backup(snap, {"a.txt": b"a"}, other_domains={("AppDomain-x.y", "Documents/b.txt"): b"b"})
     s = BackupFilesSession(INFO, snap)  # padrão: só o app Arquivos
     assert [e.name for e in s.listdir("/")] == ["a.txt"]
+
+
+def test_decrypted_copies_are_deleted_after_reading(snap, tmp_path):
+    """Backup criptografado: cada leitura decifra para um temporário, que não pode ficar no disco."""
+    plain_dir = tmp_path / "decifrados"
+    plain_dir.mkdir()
+
+    class FakeDecryptor:
+        def extract(self, rel, domain):
+            out = plain_dir / f"{len(list(plain_dir.iterdir()))}.bin"
+            out.write_bytes(FILES[rel.removeprefix("File Provider Storage/")])
+            return out
+
+        def close(self):
+            pass
+
+    s = BackupFilesSession(INFO, snap)
+    s._decryptor = FakeDecryptor()
+    assert b"".join(s.read_chunks("/projeto.zip")) == FILES["projeto.zip"]
+    assert s.read_head("/Downloads/foto.jpg", 2) == b"\xff\xd8"
+    stream = s.read_chunks("/projeto.zip", 1024)
+    next(stream)
+    stream.close()  # download cancelado no meio
+    assert list(plain_dir.iterdir()) == []
