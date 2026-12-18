@@ -47,12 +47,11 @@ if not exist ".venv\Scripts\python.exe" (
 )
 set "VPY=%CD%\.venv\Scripts\python.exe"
 "%VPY%" -m pip install --upgrade pip --quiet --disable-pip-version-check >> "%LOG%" 2>&1
-"%VPY%" -m pip install -r requirements.txt pyinstaller pytest --quiet --disable-pip-version-check >> "%LOG%" 2>&1
+"%VPY%" -m pip install -r requirements-dev.txt --quiet --disable-pip-version-check >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo       [ERRO] Falha ao baixar componentes. Verifique a internet.
   goto :erro
 )
-"%VPY%" -m pip install iphone_backup_decrypt --quiet --disable-pip-version-check >> "%LOG%" 2>&1
 "%VPY%" -m pip install . --quiet --disable-pip-version-check --no-deps --force-reinstall >> "%LOG%" 2>&1
 if errorlevel 1 goto :erro
 for /f "delims=" %%V in ('"%VPY%" -c "import ponte;print(ponte.__version__)"') do set "APPVER=%%V"

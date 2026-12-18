@@ -27,6 +27,11 @@ done
 say()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31mxx\033[0m %s\n' "$*"; exit 1; }
+
+# PONTE_PREFIX vem do usuario e a pasta e apagada com rm -rf: so aceita pasta vazia ou uma instalacao do Ponte.
+if [ -e "$PREFIX" ] && ! { [ -x "$PREFIX/Ponte" ] || [ -z "$(ls -A "$PREFIX" 2>/dev/null)" ]; }; then
+  die "$PREFIX nao parece ser uma instalacao do Ponte. Nada foi apagado; escolha outro PONTE_PREFIX."
+fi
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
   command -v sudo >/dev/null 2>&1 && SUDO="sudo" || warn "sem sudo: pacotes do sistema nao serao instalados"

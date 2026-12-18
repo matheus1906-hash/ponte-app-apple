@@ -305,3 +305,51 @@ def test_listing_is_progressive_and_head_reads(fake_pmd3):
     it = s.iter_listdir("/DCIM")
     assert next(it).name == "100APPLE"
     assert s.read_head("/DCIM/100APPLE/IMG_0001.HEIC", 10) == b"h" * 10
+
+
+def _fake_backup_service(monkeypatch, run):
+    class Mobilebackup2Service:
+        def __init__(self, lockdown=None):
+            pass
+
+        async def backup(self, full=True, backup_directory=".", progress_callback=None):
+            await run(progress_callback)
+
+    monkeypatch.setitem(sys.modules, "pymobiledevice3.services.mobilebackup2",
+                        types.SimpleNamespace(Mobilebackup2Service=Mobilebackup2Service))
+
+
+def test_async_backup_reports_progress(fake_pmd3, monkeypatch, tmp_path):
+    from ponte.core.transfer import CancelToken
+
+    async def backup(progress):
+        for pct in (10, 60, 100):
+            progress(pct)
+
+    _fake_backup_service(monkeypatch, backup)
+    manager, _, _ = fake_pmd3
+    seen = []
+    manager.backup_files_app("UDID-1", tmp_path, seen.append, CancelToken())
+    assert seen == [10.0, 60.0, 100.0]
+
+
+def test_stalled_async_backup_can_be_cancelled(fake_pmd3, monkeypatch, tmp_path):
+    """O backup não tem limite de 120 s, então cancelar precisa funcionar mesmo sem progresso."""
+    import asyncio
+    import threading
+    import time
+
+    from ponte.core.backend import OperationCancelled
+    from ponte.core.transfer import CancelToken
+
+    async def backup(progress):
+        await asyncio.sleep(30)  # aparelho parado: nenhum progresso chega
+
+    _fake_backup_service(monkeypatch, backup)
+    manager, _, _ = fake_pmd3
+    cancel = CancelToken()
+    threading.Timer(0.3, cancel.cancel).start()
+    start = time.monotonic()
+    with pytest.raises(OperationCancelled):
+        manager.backup_files_app("UDID-1", tmp_path, lambda p: None, cancel)
+    assert time.monotonic() - start < 5
