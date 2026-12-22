@@ -168,7 +168,6 @@ class ThumbnailService(QObject):
         self._failures = 0
         self._pending: list[str] = []
         self.enabled = True
-        self.paused = False
         self._flush = QTimer(self)
         self._flush.setSingleShot(True)
         self._flush.setInterval(60)
@@ -194,11 +193,6 @@ class ThumbnailService(QObject):
         self._inflight.clear()
         self._failures = 0
 
-    def set_paused(self, paused: bool) -> None:
-        self.paused = paused
-        if paused:
-            self.cancel_pending()
-
     def shutdown(self) -> None:
         self.reset("", None)
         self.runner.wait(1500)
@@ -211,7 +205,7 @@ class ThumbnailService(QObject):
         return icon
 
     def request(self, entries: Iterable[FileEntry]) -> None:
-        if not self.enabled or self.paused or self._holder is None or self._failures >= 5:
+        if not self.enabled or self._holder is None or self._failures >= 5:
             return
         holder, gen = self._holder, self._gen
         for entry in entries:

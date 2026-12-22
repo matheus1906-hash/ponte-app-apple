@@ -307,13 +307,18 @@ def _make_handler(server: ShareServer) -> type[BaseHTTPRequestHandler]:
                 with server._lock:  # dois envios com o mesmo nome não podem escolher o mesmo destino
                     final = unique_local_path(server.inbox / name)
                     os.replace(tmp, final)
-            except BaseException:
+            except BaseException as exc:
                 try:
                     tmp.unlink()
                 except OSError:
                     pass
-                log.info("Upload de %s interrompido em %s bytes", name, received)
+                log.info("Upload de %s interrompido em %s bytes: %s", name, received, exc)
                 self.close_connection = True
+                server.on_event("failed", {"name": name})
+                try:
+                    self._send(500, b"Falha ao gravar no PC", "text/plain")
+                except OSError:
+                    pass  # foi o iPhone que saiu: não há quem avisar
                 return
             server.on_event("received", {"name": final.name, "path": str(final), "size": received})
             self._json(200, {"name": final.name, "size": received})

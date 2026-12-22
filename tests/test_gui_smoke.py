@@ -314,3 +314,82 @@ def test_clear_pending_forgets_cancelled_tasks(app):
     assert wait_until(app, lambda: len(done) == 2)
     assert done == ["primeira", "nova"]
     assert not runner._callbacks and not runner._queued
+
+
+def test_corrupted_setting_does_not_block_startup(app, tmp_path, monkeypatch):
+    from ponte.gui.widgets import AppSettings, settings_store
+
+    monkeypatch.setenv("PONTE_SETTINGS_INI", str(tmp_path / "ruim.ini"))
+    settings_store().setValue("sort_index", "abc")
+    assert AppSettings.load().sort_index == 0
+
+
+def test_wipe_copies_keeps_other_files_of_the_user(app, tmp_path, monkeypatch):
+    """A pasta das cópias é escolhida pelo usuário: "Apagar cópias" só pode apagar as cópias."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from ponte.gui.widgets import AppSettings, SettingsDialog
+
+    monkeypatch.setenv("PONTE_SETTINGS_INI", str(tmp_path / "ponte-test.ini"))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    base = tmp_path / "Documentos"
+    for name, inside in (("UDID-1", "Manifest.db"), ("UDID-2", "Info.plist"), ("Trabalho", "contrato.pdf")):
+        (base / name).mkdir(parents=True)
+        (base / name / inside).write_bytes(b"x")
+    (base / "foto.jpg").write_bytes(b"x")
+    settings = AppSettings.load()
+    settings.backup_dir = str(base)
+    SettingsDialog(settings)._wipe_backups()
+    assert sorted(p.name for p in base.iterdir()) == ["Trabalho", "foto.jpg"]
+
+
+def test_reconnected_device_is_searched_again(app, tmp_path):
+    from collections import OrderedDict
+
+    win, _ = make_window(tmp_path)
+    assert wait_until(app, lambda: win.current_udid is not None and win._apps_state.get(win.current_udid) == "ok")
+    udid = win.current_udid
+    win.poll_timer.stop()
+    win._library_counts[udid] = (60, 1)
+    win._app_names[udid] = {"a": "A"}
+    win._render_devices(OrderedDict())
+    assert udid not in win._apps_state and udid not in win._library_counts and udid not in win._app_names
+    win.close()
+
+
+def test_close_waits_for_running_task_before_closing_session(app, tmp_path):
+    win, _ = make_window(tmp_path)
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
+    order = []
+    original = win.session.close
+    win.session.close = lambda: (order.append("conexão fechada"), original())
+    started = []
+    win.tasks.submit(lambda: (started.append(1), time.sleep(0.5), order.append("tarefa terminou")))
+    assert wait_until(app, lambda: started)
+    win.close()
+    assert wait_until(app, lambda: len(order) == 2)
+    assert order == ["tarefa terminou", "conexão fechada"]
+
+
+def test_log_survives_two_open_windows(tmp_path):
+    """No Windows a outra janela trava o arquivo do log: nenhuma linha pode se perder."""
+    import logging
+    from logging.handlers import RotatingFileHandler
+
+    from ponte.gui.app import _rotate
+
+    # backupCount alto: aqui só interessa a troca do arquivo, não o descarte dos antigos
+    handlers = [RotatingFileHandler(tmp_path / "ponte.log", maxBytes=2000, backupCount=50, encoding="utf-8")
+                for _ in range(2)]
+    for h in handlers:
+        h.rotator = _rotate
+    if os.name != "nt":
+        handlers = handlers[:1]  # no Linux a troca sempre funciona; basta conferir uma janela
+    for i in range(200):
+        for h in handlers:
+            h.handle(logging.LogRecord("t", logging.INFO, "", 0, "linha %s", (i,), None))
+    for h in handlers:
+        h.close()
+    lines = sum(f.read_text(encoding="utf-8").count("\n") for f in tmp_path.iterdir())
+    assert lines == 200 * len(handlers)

@@ -813,6 +813,10 @@ class MainWindow(QMainWindow):
                                               f"{'confiado' if d.trusted else 'aguardando confiança'})"
                                               for d in devices.values()) or "nenhum")
         self.devices = devices
+        # Ao reconectar, busca de novo: os apps e as fotos podem ter mudado.
+        for cache in (self._apps_state, self._library_counts, self._app_names):
+            for udid in cache.keys() - devices.keys():
+                del cache[udid]
         self.device_list.clear()
         for d in devices.values():
             item = QListWidgetItem()
@@ -2006,6 +2010,8 @@ class MainWindow(QMainWindow):
         for runner in (self.poll_runner, self.list_runner, self.tasks):
             runner.clear_pending()
         self.transfers.wait(8000)
+        self.list_runner.wait(2000)
+        self.tasks.wait(5000)  # ex.: uma exclusão em andamento termina antes de a conexão fechar
         self.thumbs.shutdown()
         for s in [self.session, *self._retired]:
             if s is not None:

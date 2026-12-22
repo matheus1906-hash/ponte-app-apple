@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ponte import __version__
 from ponte.core.backend import DeviceError, DeviceManager, DeviceSession, get_manager
+from ponte.core.paths import UnsafePathError
 from ponte.core.transfer import (
     CancelToken,
     ConflictPolicy,
@@ -197,7 +198,7 @@ def main(argv: list[str] | None = None, manager: DeviceManager | None = None) ->
     try:
         manager = manager or get_manager(demo=args.demo)
         return COMMANDS[args.command](manager, args)
-    except DeviceError as exc:
+    except (DeviceError, UnsafePathError, OSError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 2
 

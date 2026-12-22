@@ -142,7 +142,11 @@ class _AsyncRunner:
     def run(self, coro: Any, timeout: float | None = 120, cancel: Any = None) -> Any:
         future = asyncio.run_coroutine_threadsafe(coro, self.loop)
         if cancel is None:
-            return future.result(timeout)
+            try:
+                return future.result(timeout)
+            except concurrent.futures.TimeoutError:
+                future.cancel()  # senão a chamada abandonada continuaria viva no loop
+                raise
         while True:  # sem limite de tempo, mas o cancelamento vale mesmo se o aparelho parar de responder
             try:
                 return future.result(0.25)
@@ -558,13 +562,6 @@ class IOSDeviceManager:
         return DeviceStatus(total, free, battery, charging)
 
     # -- "No meu iPhone" via backup ----------------------------------------------
-    def backup_will_encrypt(self, udid: str) -> bool:
-        try:
-            ld = self._lockdown(udid, autopair=True)
-            return bool(call(ld.get_value, domain="com.apple.mobile.backup", key="WillEncrypt"))
-        except Exception:  # noqa: BLE001
-            return False
-
     def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
                          cancel: Any) -> Path:
         """Backup oficial (com.apple.mobilebackup2). Incremental quando já existe uma cópia."""

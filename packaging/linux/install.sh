@@ -88,7 +88,8 @@ fi
 # --- instalacao do programa ---------------------------------------------------------
 glibc_ok() {  # o binario pronto e gerado no Ubuntu 22.04 (glibc 2.35)
   command -v ldd >/dev/null 2>&1 || return 1
-  local v; v=$(ldd --version 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+$' || echo 0)
+  # sed le tudo; com 'head -1' o ldd podia morrer de SIGPIPE e, com pipefail, a versao virava 0
+  local v; v=$(ldd --version 2>&1 | sed -n 1p | grep -oE '[0-9]+\.[0-9]+$' || echo 0)
   [ "$(printf '%s\n2.35\n' "$v" | sort -V | head -1)" = "2.35" ]
 }
 if [ "$MODE" = "binary" ] && { [ "$(uname -m)" != "x86_64" ] || ! glibc_ok; }; then
