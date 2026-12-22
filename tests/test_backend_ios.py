@@ -134,8 +134,10 @@ def fake_pmd3(request, monkeypatch):
     def AfcService(lockdown=None):
         return AsyncWrapper(afc) if is_async else afc
 
-    def HouseArrestService(lockdown=None, bundle_id=None, documents_only=True):
-        return AsyncWrapper(afc) if is_async else afc
+    class HouseArrestService:
+        @staticmethod
+        def create(lockdown, bundle_id, documents_only=False):
+            return AsyncWrapper(afc) if is_async else afc
 
     class InstallationProxyService:
         def __init__(self, lockdown=None):

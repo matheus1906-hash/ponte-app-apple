@@ -13,6 +13,7 @@ Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
 ## Novidades da 1.5.5
 
 - **Cópia do app Arquivos:** o backup completo não para mais depois de 2 minutos e pode ser cancelado a qualquer momento.
+- **App Arquivos pelo cabo, nos dois sentidos:** abrir as pastas dos apps voltou a funcionar, e o botão Enviar agora aparece em "No meu iPhone". O arquivo vai para a pasta de um app compatível (ex.: VLC), visível no app Arquivos.
 - **Seus arquivos mais protegidos:**
   - "Apagar cópias" remove só as cópias do iPhone, nunca outros arquivos da mesma pasta;
   - ao substituir um arquivo no iPhone, o antigo só some depois que o novo está no lugar;

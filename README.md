@@ -23,7 +23,7 @@
 - **Galeria do iPhone** ordenada pela data em que cada foto foi criada (as mais recentes primeiro), juntando todas as pastas do rolo da câmera. Dá para agrupar por **dia, mês ou ano**.
 - **Baixar** uma foto, um grupo selecionado ou tudo. As fotos novas podem ser **importadas** em pastas Ano/Mês, com conversão opcional de **HEIC para JPG**.
 - **Enviar** arquivos e pastas para o iPhone, inclusive arrastando do Explorador de Arquivos.
-- **App Arquivos ("No meu iPhone") e dados dos apps pelo cabo**, por meio do backup oficial do iPhone. É somente leitura.
+- **App Arquivos ("No meu iPhone") e dados dos apps pelo cabo**, por meio do backup oficial do iPhone. O envio vai para a pasta de um app compatível (VLC, Documents…), que aparece em Arquivos › No meu iPhone. Funciona sem internet.
 - **Wi‑Fi com QR code:** envia e recebe qualquer arquivo, incluindo os do iCloud Drive, sem cabo e sem instalar nada no iPhone, **sem limite de tamanho**.
 - Pastas de **apps com "Compartilhamento de Arquivos"** (VLC, Documents, Infuse…), com leitura e gravação.
 - **Bateria e espaço livre** do aparelho e aviso de fotos que estão **só no iCloud**.
@@ -93,7 +93,8 @@ Se o iPhone não aparecer, confira se o `usbmuxd` está ativo: `sudo systemctl e
 | Fotos e vídeos guardados no aparelho | ✅ | ✅ | cabo (AFC) |
 | Área de mídia completa (DCIM, Downloads, PhotoData…) | ✅ | ✅ | cabo (AFC) |
 | Apps com "Compartilhamento de Arquivos" | ✅ | ✅ | cabo (house_arrest) |
-| "No meu iPhone" (app Arquivos) e dados dos apps | ✅ | — | cabo, via backup |
+| "No meu iPhone" (app Arquivos) | ✅ | ✅ na pasta de um app | cabo: lê pelo backup, grava na pasta de um app compatível |
+| Dados internos dos apps | ✅ | — | cabo, via backup |
 | iCloud Drive e qualquer arquivo escolhido no iPhone | ✅ | ✅ | Wi‑Fi (QR code) |
 | Fotos que estão **só** no iCloud ("Otimizar Armazenamento") | ❌ | — | o Ponte avisa quantas são e como trazê-las |
 | Sistema de arquivos inteiro | ❌ | ❌ | só com jailbreak |

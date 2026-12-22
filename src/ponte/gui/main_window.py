@@ -1031,7 +1031,7 @@ class MainWindow(QMainWindow):
         """Mostra só os botões que fazem sentido no local aberto."""
         read_only = bool(getattr(session, "read_only", False))
         writable = not read_only and place.kind != "gallery"
-        self.btn_upload.setVisible(writable)
+        self.btn_upload.setVisible(writable or place.kind == "files")  # ver _upload_to_files_app
         self.btn_newfolder.setVisible(writable)
         self.btn_delete.setVisible(not read_only)
         self.btn_import.setVisible(place.kind in ("gallery", "media"))
@@ -1040,7 +1040,7 @@ class MainWindow(QMainWindow):
         when = getattr(session, "backup_time", None)
         stamp = datetime.fromtimestamp(when).strftime("%d/%m/%Y às %H:%M") if when else "?"
         count = getattr(session, "file_count", 0)
-        self._banner(f"Cópia do iPhone feita em {stamp} · {count} arquivo(s). Somente leitura. "
+        self._banner(f"Cópia do iPhone feita em {stamp} · {count} arquivo(s). "
                      "Mudou algo no iPhone? Atualize.", "Atualizar do iPhone",
                      lambda: self._update_backup())
 
@@ -1659,7 +1659,49 @@ class MainWindow(QMainWindow):
         if folder:
             self.upload_paths([Path(folder)])
 
+    def _upload_to_files_app(self, paths: list[Path]) -> None:
+        """A Apple não deixa gravar na raiz de "No meu iPhone" pelo cabo, mas a pasta de um app aparece lá."""
+        manager, udid = self.manager, self.current_udid
+        if manager is None or udid is None or not paths:
+            return
+
+        def fail(exc: BaseException) -> None:
+            self.toast.show_message(str(exc))
+
+        def choose(apps: list[AppInfo]) -> None:
+            if udid != self.current_udid or self._closing:
+                return
+            apps = [a for a in apps if a.in_files_app]
+            if not apps:
+                QMessageBox.information(
+                    self, "Enviar para o app Arquivos",
+                    "Pelo cabo, a Apple só deixa gravar dentro da pasta de um app, e nenhum app deste aparelho "
+                    "permite isso.\n\nInstale um app compatível (ex.: VLC ou Documents) e tente de novo, "
+                    "ou envie pelo Wi‑Fi.")
+                return
+            names = [a.name for a in apps]
+            name, ok = QInputDialog.getItem(
+                self, "Enviar para o app Arquivos",
+                "Pelo cabo, a Apple só deixa gravar dentro da pasta de um app.\n"
+                "No iPhone, ela aparece em Arquivos › No meu iPhone.\n\nSalvar na pasta de:", names, 0, False)
+            if ok:
+                app = apps[names.index(name)]
+                self.tasks.submit(lambda: manager.open_app(udid, app.bundle_id, app.name), send, fail)
+
+        def send(session: DeviceSession) -> None:
+            if self._closing:
+                _close_quietly(session)
+                return
+            self.enqueue(TransferJob(Direction.UPLOAD, session, session.home_path, local_paths=paths))
+            self._retired.append(session)  # fecha sozinha quando o envio terminar
+            self.toast.show_message(f"No iPhone: Arquivos › No meu iPhone › {session.root_label}", 8000)
+
+        self.tasks.submit(lambda: manager.list_shared_apps(udid), choose, fail)
+
     def upload_paths(self, paths: list[Path]) -> None:
+        if self.session is not None and self.place.kind == "files":
+            self._upload_to_files_app([p for p in paths if p.exists() and not p.is_symlink()])
+            return
         if self.session is not None and (getattr(self.session, "read_only", False) or self.place.kind == "gallery"):
             self.toast.show_message("Aqui não dá para enviar arquivos. Abra “Pastas da câmera (DCIM)” "
                                     "ou a pasta de um app.")

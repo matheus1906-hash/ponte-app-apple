@@ -133,7 +133,7 @@ def test_files_app_via_backup(app, tmp_path, monkeypatch):
     assert wait_until(app, lambda: win.place == FILES_APP and win.model.rowCount() >= 3, 20)
     assert manager.calls.get("backup") == 1
     assert win.banner.isVisible() and "Atualizar" in win.banner.button.text()
-    assert not win.btn_upload.isVisible() and not win.btn_delete.isVisible()  # somente leitura
+    assert not win.btn_newfolder.isVisible() and not win.btn_delete.isVisible()  # a cópia é somente leitura
     win.navigate("/Downloads")
     assert wait_until(app, lambda: any(e.name == "projeto.zip" for e in win.model.entries()))
     zip_row = next(r for r in range(win.proxy.rowCount())
@@ -393,3 +393,29 @@ def test_log_survives_two_open_windows(tmp_path):
         h.close()
     lines = sum(f.read_text(encoding="utf-8").count("\n") for f in tmp_path.iterdir())
     assert lines == 200 * len(handlers)
+
+
+def test_send_from_files_app_goes_to_an_app_folder(app, tmp_path, monkeypatch):
+    """Em "No meu iPhone" o envio pelo cabo vai para a pasta de um app, que o app Arquivos mostra."""
+    from PySide6.QtWidgets import QInputDialog
+
+    from ponte.gui.main_window import FILES_APP
+
+    win, manager = make_window(tmp_path)
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
+    udid = win.current_udid
+    manager.backup_files_app(udid, tmp_path / "copias", lambda _p: None, None)
+    win.settings.backup_dir = str(tmp_path / "copias")
+    win.open_place(FILES_APP)
+    assert wait_until(app, lambda: win.place == FILES_APP and win.model.rowCount() > 0)
+    assert win.btn_upload.isVisible() and not win.btn_delete.isVisible()
+
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *a: (a[3][0], True))
+    src = tmp_path / "contrato.pdf"
+    src.write_bytes(b"%PDF-1.7")
+    win.upload_paths([src])
+    target = manager.open_app(udid, manager.list_shared_apps(udid)[0].bundle_id)
+    path = f"{target.home_path.rstrip('/')}/contrato.pdf"
+    assert wait_until(app, lambda: target.exists(path) and win.active_job is None, 20)
+    assert b"".join(target.read_chunks(path)) == b"%PDF-1.7" and not win._retired
+    win.close()

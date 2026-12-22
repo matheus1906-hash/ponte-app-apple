@@ -499,7 +499,7 @@ class IOSDeviceManager:
         from pymobiledevice3.services.house_arrest import HouseArrestService
 
         afc = self._with_lockdown(
-            udid, lambda ld: call(HouseArrestService, lockdown=ld, bundle_id=bundle_id, documents_only=True))
+            udid, lambda ld: call(HouseArrestService.create, ld, bundle_id, documents_only=True))
         ld = self._lockdown(udid, autopair=True)
         return AfcSession(self._info(udid, ld, Connection.USB), afc, name or bundle_id, home_path="/Documents")
 
@@ -519,7 +519,8 @@ class IOSDeviceManager:
         for bundle_id, data in apps.items():
             if data.get("UIFileSharingEnabled"):
                 name = data.get("CFBundleDisplayName") or data.get("CFBundleName") or bundle_id
-                result.append(AppInfo(bundle_id, str(name)))
+                in_files = data.get("LSSupportsOpeningDocumentsInPlace") or data.get("UISupportsDocumentBrowser")
+                result.append(AppInfo(bundle_id, str(name), bool(in_files)))
         return sorted(result, key=lambda a: a.name.casefold())
 
     def app_names(self, udid: str) -> dict[str, str]:
