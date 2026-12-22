@@ -217,3 +217,9 @@ def test_decrypted_copies_are_deleted_after_reading(snap, tmp_path):
     next(stream)
     stream.close()  # download cancelado no meio
     assert list(plain_dir.iterdir()) == []
+
+
+def test_empty_file_missing_from_backup_reads_as_empty(snap):
+    s = BackupFilesSession(INFO, snap)
+    s._data_path(s._file_ids["/vazio.txt"]).unlink(missing_ok=True)  # o iPhone não guarda conteúdo de arquivo vazio
+    assert list(s.read_chunks("/vazio.txt")) == [] and s.read_head("/vazio.txt", 10) == b""

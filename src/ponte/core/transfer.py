@@ -484,6 +484,28 @@ class TransferEngine:
                 return candidate, False
         raise DeviceError("Não foi possível achar um nome livre no aparelho.")
 
+    def _replace_remote(self, tmp: str, dest: str) -> None:
+        """Troca `dest` por `tmp`; o arquivo antigo só é apagado depois que o novo está no lugar."""
+        try:
+            self.session.rename(tmp, dest)
+            return
+        except DeviceError:
+            pass  # o aparelho não renomeou por cima: tira o antigo do caminho primeiro
+        old = f"{dest}.ponte-old-{uuid.uuid4().hex[:6]}"
+        self.session.rename(dest, old)
+        try:
+            self.session.rename(tmp, dest)
+        except DeviceError:
+            try:
+                self.session.rename(old, dest)
+            except DeviceError:
+                log.error("Não foi possível devolver o nome original: %s ficou salvo como %s", dest, old)
+            raise
+        try:
+            self.session.remove(old)
+        except DeviceError as exc:
+            log.warning("A cópia antiga ficou no aparelho em %s: %s", old, exc)
+
     def _upload(self, item: TransferItem, rep: _Reporter, cancel: CancelToken) -> str | None:
         dest, replace = self._resolve_remote(item.dest, item.size)
         if dest is None:
@@ -523,11 +545,7 @@ class TransferEngine:
                 if remote.hexdigest() != hasher.hexdigest():
                     raise VerificationError(f"Falha na verificação SHA-256 de {item.name}.")
             if replace:
-                try:
-                    self.session.rename(tmp, dest)
-                except DeviceError:
-                    self.session.remove(dest)
-                    self.session.rename(tmp, dest)
+                self._replace_remote(tmp, dest)
             else:
                 self.session.rename(tmp, dest)
         except BaseException:

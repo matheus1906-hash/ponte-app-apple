@@ -88,6 +88,7 @@ class ShareServer:
         self.max_upload = max_upload
         self.shared: dict[str, Path] = {}
         self._shared_lock = threading.Lock()
+        self._lock = threading.Lock()  # cada pedido roda numa thread: protege a trava de aparelho e os nomes
         self._ports = ports
         self._bind = bind
         self._httpd: ThreadingHTTPServer | None = None
@@ -165,11 +166,14 @@ class ShareServer:
         self.last_activity = time.monotonic()
         if not self.lock_to_first_client:
             return True
-        if self.client_ip is None:
-            self.client_ip = ip
+        with self._lock:
+            first = self.client_ip is None
+            if first:
+                self.client_ip = ip
+            admitted = ip == self.client_ip
+        if first:
             self.on_event("client", {"ip": ip})
-            return True
-        return ip == self.client_ip
+        return admitted
 
 
 def _make_handler(server: ShareServer) -> type[BaseHTTPRequestHandler]:
@@ -300,8 +304,9 @@ def _make_handler(server: ShareServer) -> type[BaseHTTPRequestHandler]:
                         if now - last > 0.2:
                             last = now
                             server.on_event("receiving", {"name": name, "done": received, "total": length})
-                final = unique_local_path(server.inbox / name)
-                os.replace(tmp, final)
+                with server._lock:  # dois envios com o mesmo nome não podem escolher o mesmo destino
+                    final = unique_local_path(server.inbox / name)
+                    os.replace(tmp, final)
             except BaseException:
                 try:
                     tmp.unlink()

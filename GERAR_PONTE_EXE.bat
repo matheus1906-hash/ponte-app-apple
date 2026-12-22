@@ -71,8 +71,9 @@ if not "%TESTS_FAILED%"=="0" goto :testsfail
 echo       OK - %TESTLINE%
 goto :testsdone
 :testsfail
-echo       ATENCAO - %TESTLINE%
-echo       Detalhes em teste-resultado.txt. O build continua.
+echo       [ERRO] Os testes falharam - %TESTLINE%
+echo       Detalhes em teste-resultado.txt. O instalador nao foi gerado.
+goto :erro
 :testsdone
 
 rem ---------------------------------------------------------------
@@ -81,17 +82,7 @@ rem ---------------------------------------------------------------
 echo [4/7] Gerando o programa...
 taskkill /im Ponte.exe /f >nul 2>&1
 if exist "dist\Ponte" rmdir /s /q "dist\Ponte" >nul 2>&1
-"%VPY%" -m PyInstaller --noconfirm --clean --log-level WARN ^
-  --onedir --windowed --name Ponte --icon "%CD%\packaging\ponte.ico" ^
-  --paths "%CD%\src" --collect-submodules ponte ^
-  --collect-submodules pymobiledevice3 --collect-data pymobiledevice3 --copy-metadata pymobiledevice3 ^
-  --collect-all pillow_heif --hidden-import qrcode --hidden-import PIL.Image ^
-  --hidden-import iphone_backup_decrypt --hidden-import sqlite3 ^
-  --exclude-module tkinter --exclude-module pytest --exclude-module PySide6.QtNetwork ^
-  --exclude-module IPython --exclude-module jedi --exclude-module matplotlib ^
-  --exclude-module pandas --exclude-module scipy ^
-  --distpath "%CD%\dist" --workpath "%CD%\build" --specpath "%CD%\build" ^
-  "%CD%\packaging\launcher.py" >> "%LOG%" 2>&1
+"%VPY%" -m PyInstaller --noconfirm --clean --log-level WARN "%CD%\packaging\ponte.spec" >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo       [ERRO] O PyInstaller falhou. Veja instalacao-log.txt
   goto :erro

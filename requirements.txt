@@ -3,3 +3,4 @@ PySide6-Essentials>=6.6,<7
 qrcode>=7.4,<9
 Pillow>=10.0,<14
 pillow-heif>=0.16,<2
+iphone_backup_decrypt>=0.12,<0.13

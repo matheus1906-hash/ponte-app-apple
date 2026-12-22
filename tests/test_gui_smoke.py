@@ -287,3 +287,30 @@ def test_wifi_dialog_never_overlaps_qr_and_steps(app, tmp_path):
         assert dlg.qr.geometry().bottom() < dlg.steps.geometry().top(), size
         assert dlg.steps.geometry().bottom() <= dlg.url.geometry().top(), size
     dlg.done(0)
+
+
+def test_clear_pending_forgets_cancelled_tasks(app):
+    """Tarefas canceladas na fila não podem deixar callbacks guardados (vazamento de memória)."""
+    import threading
+
+    from ponte.gui.workers import TaskRunner
+
+    runner = TaskRunner(1)
+    started, release, done = threading.Event(), threading.Event(), []
+
+    def first():
+        started.set()
+        release.wait(5)
+        return "primeira"
+
+    runner.submit(first, done.append)
+    assert started.wait(5)
+    for _ in range(20):
+        runner.submit(lambda: "cancelada", done.append)
+    runner.clear_pending()
+    assert len(runner._callbacks) == 1  # só a que já está rodando
+    release.set()
+    runner.submit(lambda: "nova", done.append)
+    assert wait_until(app, lambda: len(done) == 2)
+    assert done == ["primeira", "nova"]
+    assert not runner._callbacks and not runner._queued

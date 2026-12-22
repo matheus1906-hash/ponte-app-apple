@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ponte"
-version = "1.5.4"
+dynamic = ["version"]
 description = "Transfira arquivos entre iPhone/iPad e Windows/Linux por cabo USB, sem nuvem."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,7 @@ dependencies = [
     "qrcode>=7.4,<9",
     "Pillow>=10.0,<14",
     "pillow-heif>=0.16,<2",
+    "iphone_backup_decrypt>=0.12,<0.13",
 ]
 
 [project.optional-dependencies]
@@ -30,6 +31,9 @@ ponte = "ponte.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/matheus1906-hash"
+
+[tool.setuptools.dynamic]
+version = { attr = "ponte.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

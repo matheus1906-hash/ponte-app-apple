@@ -38,18 +38,7 @@ jobs:
       - name: Testes
         run: python -m pytest -q --tb=short --basetemp="$env:RUNNER_TEMP\pt"
       - name: Gerar o programa
-        run: >
-          pyinstaller --noconfirm --clean --log-level WARN
-          --onedir --windowed --name Ponte --icon ${{ github.workspace }}/packaging/ponte.ico
-          --paths ${{ github.workspace }}/src --collect-submodules ponte
-          --collect-submodules pymobiledevice3 --collect-data pymobiledevice3 --copy-metadata pymobiledevice3
-          --collect-all pillow_heif --hidden-import qrcode --hidden-import PIL.Image
-          --hidden-import iphone_backup_decrypt --hidden-import sqlite3
-          --exclude-module tkinter --exclude-module pytest --exclude-module PySide6.QtNetwork
-          --exclude-module IPython --exclude-module jedi --exclude-module matplotlib
-          --exclude-module pandas --exclude-module scipy
-          --distpath dist --workpath build --specpath build
-          ${{ github.workspace }}/packaging/launcher.py
+        run: pyinstaller --noconfirm --clean --log-level WARN packaging/ponte.spec
       - name: Runtime Visual C++ (redistribuível oficial)
         run: |
           New-Item -ItemType Directory -Force build/redist | Out-Null
@@ -90,18 +79,7 @@ jobs:
       - name: Testes
         run: python -m pytest -q --tb=short
       - name: Gerar o programa
-        run: >
-          pyinstaller --noconfirm --clean --log-level WARN
-          --onedir --windowed --name Ponte
-          --paths ${{ github.workspace }}/src --collect-submodules ponte
-          --collect-submodules pymobiledevice3 --collect-data pymobiledevice3 --copy-metadata pymobiledevice3
-          --collect-all pillow_heif --hidden-import qrcode --hidden-import PIL.Image
-          --hidden-import iphone_backup_decrypt --hidden-import sqlite3
-          --exclude-module tkinter --exclude-module pytest --exclude-module PySide6.QtNetwork
-          --exclude-module IPython --exclude-module jedi --exclude-module matplotlib
-          --exclude-module pandas --exclude-module scipy
-          --distpath dist --workpath build --specpath build
-          ${{ github.workspace }}/packaging/launcher.py
+        run: pyinstaller --noconfirm --clean --log-level WARN packaging/ponte.spec
       - name: Empacotar
         run: |
           pkg=ponte-linux-x86_64
@@ -160,6 +138,8 @@ jobs:
   publicar:
     name: Publicar a Release
     needs: [windows, linux, capturas]
+    # as capturas são opcionais: uma falha nelas não impede a publicação
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -167,7 +147,18 @@ jobs:
         id: v
         run: |
           ver=$(python3 -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('src/ponte/__init__.py').read()).group(1))")
-          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+          tag="v$ver"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::A tag $GITHUB_REF_NAME não bate com o __version__ ($ver)."; exit 1
+            fi
+          else
+            existente=$(git ls-remote --tags origin "refs/tags/$tag")
+            if [ -n "$existente" ]; then
+              echo "::error::A versão $tag já foi publicada. Suba o __version__ em src/ponte/__init__.py."; exit 1
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           path: arquivos
