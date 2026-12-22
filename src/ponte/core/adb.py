@@ -92,24 +92,28 @@ class AdbClient:
     def __init__(self, port: int | None = None) -> None:
         self.port = port or int(os.environ.get("ANDROID_ADB_SERVER_PORT") or 5037)
         self._lock = threading.Lock()
-        self._last_start = -1e9
+        self._last_start = 0.0
+        self._failure = ""  # por que a última tentativa não deu certo
         self._started = False
 
     # -- servidor -------------------------------------------------------------
     def ensure_server(self) -> None:
         """Usa o servidor que já estiver rodando (ex.: Android Studio) ou inicia o nosso."""
         with self._lock:
+            # No Windows, cada tentativa sem servidor leva 2 s e atrasaria também a busca de iPhones.
+            if self._failure and time.monotonic() - self._last_start < START_EVERY:
+                raise AdbUnavailableError(self._failure)
+            self._failure = ""
             try:
                 self._connect().close()
                 return
             except OSError:
                 pass
-            if time.monotonic() - self._last_start < START_EVERY:
-                raise AdbUnavailableError("O serviço do Android (ADB) não respondeu.")
+            self._last_start = time.monotonic()
             adb = find_adb()
             if adb is None:
-                raise AdbUnavailableError("O componente do Android (ADB) não foi encontrado.")
-            self._last_start = time.monotonic()
+                self._failure = "O componente do Android (ADB) não foi encontrado neste computador."
+                raise AdbUnavailableError(self._failure)
             log.info("Iniciando o servidor ADB: %s", adb)
             try:
                 # Sem pipes: o servidor herdaria a saída e o run() nunca terminaria.
@@ -118,7 +122,8 @@ class AdbClient:
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 self._connect().close()
             except (OSError, subprocess.SubprocessError) as exc:
-                raise AdbUnavailableError(f"Não foi possível iniciar o serviço do Android (ADB): {exc}") from exc
+                self._failure = f"Não foi possível iniciar o serviço do Android (ADB): {exc}."
+                raise AdbUnavailableError(self._failure) from exc
             if not self._started:
                 self._started = True
                 atexit.register(self._stop)

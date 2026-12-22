@@ -355,6 +355,10 @@ def device_icon(kind: str = "iPhone", size: int = 32, color: str = TEXT) -> QIco
         p.drawEllipse(QPointF(12, 19), 0.5, 0.5)
     else:
         p.drawRoundedRect(QRectF(7, 2.5, 10, 19), 2.5, 2.5)
+        if kind == "Android":  # furo da câmera no lugar do alto-falante
+            p.drawEllipse(QPointF(12, 5.5), 0.6, 0.6)
+            p.end()
+            return QIcon(pm)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setWidthF(2)
         p.setPen(pen)

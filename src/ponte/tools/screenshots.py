@@ -54,8 +54,10 @@ def main(out_dir: str = "docs/img") -> int:
     win = MainWindow(lambda: FolderDeviceManager({}), demo=True)
     win.resize(1280, 800)
     win.show()
-    wait(lambda: win.empty.title.text() == "Conecte seu iPhone ou iPad")
+    wait(lambda: win.empty.title.text() == "Conecte seu celular")
     shot(win, "conectar.png")
+    win._on_guide_tab(1)
+    shot(win, "conectar-android.png")
     win.close()
 
     # 2) galeria com miniaturas
@@ -97,9 +99,17 @@ def main(out_dir: str = "docs/img") -> int:
     wait(lambda: win.place == EXPLORER and win.model.rowCount() > 0, 20)
     win.set_view_mode("list", save=False)
     shot(win, "explorador.png")
+    win.set_view_mode("grid", save=False)
+
+    # 6) Android: galeria com câmera, WhatsApp e cartão SD
+    win.select_device("DEMO-ANDROID-0003")
+    wait(lambda: win.session is not None and win.session.info.platform == "android" and win.model.rowCount() > 5)
+    win._request_visible_thumbs()
+    wait(lambda: len(win.thumbs._cache) >= 10, 10)
+    shot(win, "android.png")
     win.close()
 
-    # 6) Wi‑Fi com QR code
+    # 7) Wi‑Fi com QR code
     dlg = WifiDialog(tmp / "inbox", bind="127.0.0.1")
     dlg.resize(900, 600)
     dlg.show()

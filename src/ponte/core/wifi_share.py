@@ -347,12 +347,12 @@ input[type=file]{display:none}
 .ok{color:var(--ok)}.bad{color:var(--bad)}a.dl{color:var(--accent);text-decoration:none;font-weight:600}
 .empty{color:var(--muted);font-size:14px}
 </style></head><body>
-<h1>Ponte</h1><p class="sub">Envie arquivos do iPhone para o computador, ou baixe o que o PC compartilhou.</p>
+<h1>Ponte</h1><p class="sub">Envie arquivos do celular para o computador, ou baixe o que o PC compartilhou.</p>
 <div class="card"><h2>Enviar para o computador</h2>
 <label class="btn" for="pick">Escolher arquivos</label><input id="pick" type="file" multiple>
-<p class="meta" style="margin:10px 0 0">Dica: toque em “Escolher arquivo” para abrir o app Arquivos (zip, PDF, iCloud Drive…) ou em “Fototeca”. Sem limite de tamanho — arquivos grandes só demoram mais; mantenha esta página aberta e a tela ligada.</p>
+<p class="meta" style="margin:10px 0 0">Dica: no iPhone, “Escolher arquivo” abre o app Arquivos (zip, PDF, iCloud Drive…) e “Fototeca” abre as fotos. No Android, escolha entre fotos e arquivos. Sem limite de tamanho — arquivos grandes só demoram mais; mantenha esta página aberta e a tela ligada.</p>
 <div id="up"></div></div>
-<div class="card"><h2>Do computador para o iPhone</h2><div id="down" class="empty">Carregando…</div></div>
+<div class="card"><h2>Do computador para o celular</h2><div id="down" class="empty">Carregando…</div></div>
 <script>
 const base=location.pathname.endsWith('/')?location.pathname:location.pathname+'/';
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';

@@ -2,6 +2,7 @@
 
 import os
 import socket
+import time
 
 import pytest
 from fake_adb import INTERNAL, FakePhone
@@ -105,8 +106,13 @@ def test_no_server_and_no_adb_is_a_friendly_error(monkeypatch):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
+    client = AdbClient(port)
     with pytest.raises(BackendUnavailableError, match="não foi encontrado"):
-        AndroidDeviceManager(AdbClient(port)).list_devices()
+        AndroidDeviceManager(client).list_devices()
+    start = time.monotonic()
+    with pytest.raises(BackendUnavailableError, match="não foi encontrado"):
+        AndroidDeviceManager(client).list_devices()
+    assert time.monotonic() - start < 0.5  # não paga de novo a espera da conexão recusada
 
 
 def test_status(manager):

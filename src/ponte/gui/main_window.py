@@ -87,7 +87,7 @@ from ponte.core.transfer import (
     format_size,
 )
 from ponte.gui.file_model import ENTRY_ROLE, FileModel, FileProxy
-from ponte.gui.places import BACKUP_PLACES, FILES_APP, GALLERY, IOS_PLACES, Place
+from ponte.gui.places import BACKUP_PLACES, FILES_APP, GALLERY, GUIDES, Place, places_for
 from ponte.gui.theme import ACCENT, DANGER, MUTED, TEXT, device_icon, file_icon, line_icon
 from ponte.gui.thumbnails import ThumbnailService
 from ponte.gui.widgets import (
@@ -111,6 +111,8 @@ from ponte.gui.workers import TaskRunner
 log = logging.getLogger(__name__)
 
 POLL_MS = 2500
+INSTALL_APPLE = "Instalar o componente da Apple"
+SERVICES = {"ios": "O serviço da Apple", "android": "O serviço do Android"}
 STATUS_MS = 30_000
 RETRY_DELAYS_MS = (3000, 5000, 8000, 12000, 15000)
 MISSES_BEFORE_GONE = 2
@@ -216,6 +218,10 @@ class MainWindow(QMainWindow):
         self._first_poll_done = False
         self._apple_install_started = False
         self._backend_missing = False
+        self._guide = "ios"  # aba da tela inicial
+        self._missing: dict[str, str] = {}  # {plataforma: por que o componente dela não responde}
+        self._missing_polls: dict[str, int] = {}
+        self._shown_places: tuple | None = None
         self._status_busy = False
         self._retry_count = 0
         self._retry_action: Callable[[], None] | None = None
@@ -256,7 +262,7 @@ class MainWindow(QMainWindow):
         self.model.thumb_lookup = self.thumbs.icon
         self.thumbs.enabled = self.settings.thumbnails
         self._set_browser_enabled(False)
-        self.empty.show_state("Procurando aparelhos…", "Conecte seu iPhone ou iPad com o cabo USB.")
+        self.empty.show_state("Procurando aparelhos…", "Conecte o celular com o cabo USB.")
 
         geo = settings_store().value("geometry")
         if geo is not None:
@@ -289,7 +295,7 @@ class MainWindow(QMainWindow):
         brand_icon.setPixmap(device_icon("iPhone", 30, ACCENT).pixmap(30, 30))
         brand = QLabel(__app_name__)
         brand.setObjectName("brand")
-        sub = QLabel("Modo demonstração" if self.demo else "iPhone e iPad ↔ computador")
+        sub = QLabel("Modo demonstração" if self.demo else "iPhone e Android ↔ computador")
         sub.setObjectName("brandSub")
         names = QVBoxLayout()
         names.setSpacing(0)
@@ -320,12 +326,6 @@ class MainWindow(QMainWindow):
         self.places.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.places.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.places.setIconSize(QSize(20, 20))
-        for place, icon, tip in IOS_PLACES:
-            item = QListWidgetItem(file_icon(icon, 40), place.name)
-            item.setData(Qt.ItemDataRole.UserRole, place)
-            item.setToolTip(tip)
-            self.places.addItem(item)
-        self.places.setFixedHeight(len(IOS_PLACES) * 42 + 6)
         self.places.itemClicked.connect(self._on_place_clicked)
         lay.addWidget(self.places)
 
@@ -349,7 +349,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.side_spacer, 1)
 
         self.btn_wifi = QPushButton(line_icon("wifi", ACCENT, 18), "  Wi‑Fi (QR code)")
-        self.btn_wifi.setToolTip("Receber qualquer arquivo do iPhone — inclusive do app Arquivos — pelo Wi‑Fi")
+        self.btn_wifi.setToolTip("Receber qualquer arquivo do celular pelo Wi‑Fi, sem cabo")
         self.btn_wifi.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wifi.clicked.connect(self.open_wifi)
         lay.addSpacing(8)
@@ -482,6 +482,7 @@ class MainWindow(QMainWindow):
         self.empty = EmptyState()
         self.empty.action.connect(self._empty_action)
         self.empty.secondary.connect(self.open_wifi)
+        self.empty.tab.connect(self._on_guide_tab)
         self.content.addWidget(self.empty)
         self.browser = QWidget()
         b = QVBoxLayout(self.browser)
@@ -680,21 +681,8 @@ class MainWindow(QMainWindow):
     def _on_manager_error(self, exc: BaseException) -> None:
         log.warning("Backend indisponível: %s", exc)
         self._backend_missing = True
-        self._show_backend_missing(str(exc))
-
-    def _show_backend_missing(self, message: str) -> None:
-        self._set_browser_enabled(False)
-        self.content.setCurrentWidget(self.empty)
-        if sys.platform == "win32":
-            steps = ["Se ainda não tiver, instale o “Apple Devices” (Microsoft Store) ou o iTunes",
-                     "Se já tiver: abra o Apple Devices uma vez (isso liga o serviço) ou reinicie o PC",
-                     "Conecte o aparelho, desbloqueie a tela e clique em “Tentar novamente”"]
-        else:
-            steps = ["Instale o usbmuxd: sudo apt install usbmuxd (ou dnf install usbmuxd)",
-                     "Conecte o aparelho e desbloqueie a tela", "Clique em “Tentar novamente”"]
-        button = "Instalar o componente da Apple" if self._apple_script() else "Tentar novamente"
-        self.empty.show_state("Não consegui falar com o serviço da Apple", message, steps,
-                              button, "Enquanto isso, receber pelo Wi‑Fi")
+        self._missing = {"ios": str(exc)}
+        self._show_no_devices()
 
     @staticmethod
     def _apple_script() -> Path | None:
@@ -708,17 +696,14 @@ class MainWindow(QMainWindow):
         return None
 
     def _empty_action(self) -> None:
-        script = self._apple_script()
-        if self._backend_missing and script is not None and not self._apple_install_started:
+        if self.empty.button.text() == INSTALL_APPLE:
             self._apple_install_started = True
             from PySide6.QtCore import QProcess
 
+            script = self._apple_script()
             log.info("Instalando o componente da Apple: %s", script)
             QProcess.startDetached("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)])
-            self.empty.show_state("Instalando o componente da Apple…",
-                                  "Acompanhe a janela azul que abriu. Quando terminar, conecte o iPhone: "
-                                  "o Ponte reconecta sozinho.", None, "Tentar agora", "Enquanto isso, receber pelo Wi‑Fi")
-            self._backend_missing = True
+            self._show_no_devices()
             return
         self._retry_now()
 
@@ -739,17 +724,23 @@ class MainWindow(QMainWindow):
         if not isinstance(exc, BackendUnavailableError) or self._poll_failures < 3:
             return
         if self.session is not None:
-            self._banner("O serviço da Apple não está respondendo. Tentando de novo…")
+            self._banner(f"{SERVICES[self.session.info.platform]} não está respondendo. Tentando de novo…")
         else:
             self._backend_missing = True
-            self._show_backend_missing(str(exc))
+            self._missing = getattr(self.manager, "missing", None) or {"ios": str(exc)}
+            self._show_no_devices()
 
     def _on_devices(self, devices: list[DeviceInfo]) -> None:
         self._poll_busy = False
         self._poll_failures = 0
+        # Uma plataforma pode falhar sozinha. Vale a mesma tolerância: só conta após 3 buscas seguidas.
+        failing = getattr(self.manager, "missing", {})
+        self._missing_polls = {p: self._missing_polls.get(p, 0) + 1 for p in failing}
+        missing = {p: text for p, text in failing.items() if self._missing_polls[p] >= 3}
+        guide_changed, self._missing = missing != self._missing, missing
         if self._backend_missing:
             # O serviço voltou: sai da tela de erro sozinho.
-            log.info("Serviço da Apple respondendo de novo")
+            log.info("Serviço de conexão respondendo de novo")
             self._backend_missing = False
             self.banner.hide()
             if self.session is not None:
@@ -762,8 +753,10 @@ class MainWindow(QMainWindow):
             else:
                 self.current_udid = None  # deixa _render_devices escolher o aparelho
                 self.devices = OrderedDict()
+        elif self.session is not None and self.session.info.platform in missing:
+            self._banner(f"{SERVICES[self.session.info.platform]} não está respondendo. Tentando de novo…")
         elif self.session is not None and self.banner.isVisible() \
-                and self.banner.text.text().startswith("O serviço da Apple"):
+                and self.banner.text.text().startswith(tuple(SERVICES.values())):
             self.banner.hide()
         present = {d.udid: d for d in devices}
         merged: OrderedDict[str, DeviceInfo] = OrderedDict()
@@ -785,6 +778,8 @@ class MainWindow(QMainWindow):
         # "Procurando aparelhos…" porque "nenhum" era igual a "nenhum" e nada mudava.
         if first or list(merged.items()) != list(self.devices.items()):
             self._render_devices(merged)
+        elif guide_changed and not merged:
+            self._show_no_devices()
 
     def _render_devices(self, devices: OrderedDict[str, DeviceInfo]) -> None:
         old = self.devices
@@ -825,31 +820,54 @@ class MainWindow(QMainWindow):
             self._retry_now()  # acabou de tocar em "Confiar": abre sem esperar o timer
 
     def _show_no_devices(self) -> None:
+        """Tela inicial: como conectar um iPhone ou um Android, e o que falta no computador para isso."""
         self._set_browser_enabled(False)
         self.content.setCurrentWidget(self.empty)
         self.status_panel.hide()
         self.banner.hide()
-        self.empty.show_state(
-            "Conecte seu iPhone ou iPad",
-            "Use o cabo USB. Fotos, vídeos e arquivos de apps aparecem aqui como numa pasta comum.",
-            ["Conecte o cabo ao computador", "Desbloqueie a tela do aparelho",
-             "Se aparecer o aviso, toque em “Confiar” e digite o código"],
-            None, "Sem cabo? Receber arquivos pelo Wi‑Fi",
-        )
+        platform = self._guide
+        _, text, steps = GUIDES[platform]
+        button = None
+        problem = self._missing.get(platform)
+        if problem and platform == "ios":
+            text, button = problem, "Tentar novamente"
+            if self._apple_install_started:
+                text = ("Instalando o componente da Apple. Acompanhe a janela azul que abriu; quando terminar, "
+                        "conecte o iPhone: o Ponte reconecta sozinho.")
+            elif sys.platform == "win32":
+                steps = ["Se ainda não tiver, instale o “Apple Devices” (Microsoft Store)\nou o iTunes",
+                         "Se já tiver: abra o Apple Devices uma vez (isso liga o serviço)\nou reinicie o PC",
+                         "Conecte o aparelho e desbloqueie a tela"]
+                button = INSTALL_APPLE if self._apple_script() else button
+            else:
+                steps = ["Instale o usbmuxd: sudo apt install usbmuxd (ou dnf install usbmuxd)",
+                         "Conecte o aparelho e desbloqueie a tela"]
+        elif problem:
+            text, button = f"{problem} Enquanto isso, use o Wi‑Fi.", "Tentar novamente"
+        self.empty.show_state("Conecte seu celular", text, steps, button, "Sem cabo? Receber arquivos pelo Wi‑Fi",
+                              tuple(label for label, _, _ in GUIDES.values()), list(GUIDES).index(platform))
         for w in self._device_widgets:
             w.hide()
+
+    def _on_guide_tab(self, index: int) -> None:
+        self._guide = list(GUIDES)[index]
+        self._show_no_devices()
 
     def _on_current_device_gone(self) -> None:
         self.toast.show_message("O aparelho foi desconectado.")
         self.current_udid = None
+        self._drop_session()
+        self._show_no_devices()
+
+    def _drop_session(self) -> None:
         self._open_token += 1
         self._clear_retry()
         self._release_session(self.session)
         self.session = None
         self.thumbs.reset("", None)
+        self._list_gen += 1  # uma listagem ainda em andamento não pode voltar para a tela
         self.model.set_entries([])
         self._shown_key = None
-        self._show_no_devices()
 
     def _on_device_clicked(self, item: QListWidgetItem) -> None:
         self.select_device(item.data(Qt.ItemDataRole.UserRole))
@@ -857,7 +875,15 @@ class MainWindow(QMainWindow):
     def select_device(self, udid: str) -> None:  # abre a Galeria, como o app Fotos
         if udid == self.current_udid and self.session is not None:
             return
+        if self.session is not None:
+            # Se o outro aparelho não abrir, a tela não pode continuar com os arquivos deste:
+            # "Excluir" agiria no aparelho errado.
+            self._drop_session()
+            self._set_browser_enabled(False)
+            self.banner.hide()
         self.current_udid = udid
+        self.place = GALLERY
+        self._render_places()
         for i in range(self.device_list.count()):
             it = self.device_list.item(i)
             it.setSelected(it.data(Qt.ItemDataRole.UserRole) == udid)
@@ -871,6 +897,26 @@ class MainWindow(QMainWindow):
         self._clear_retry()
         self.open_place(GALLERY)
         self.refresh_status()
+
+    def _platform(self) -> str:
+        info = self.devices.get(self.current_udid or "")
+        return info.platform if info else "ios"
+
+    def _render_places(self, cards: tuple[str, ...] = ()) -> None:
+        """Locais do aparelho atual; os cartões SD só são conhecidos depois de abrir."""
+        places = places_for(self._platform(), cards)
+        if places == self._shown_places:
+            return
+        self._shown_places = places
+        self.places.clear()
+        for place, icon, tip in places:
+            item = QListWidgetItem(file_icon(icon, 40), place.name)
+            item.setData(Qt.ItemDataRole.UserRole, place)
+            item.setToolTip(tip)
+            self.places.addItem(item)
+            if place == self.place:
+                self.places.setCurrentItem(item)
+        self.places.setFixedHeight(len(places) * 42 + 6)
 
     # ==================================================================
     # Apps com compartilhamento de arquivos (uma busca por conexão)
@@ -900,6 +946,8 @@ class MainWindow(QMainWindow):
                 self.apps_hint.hide()
             else:
                 self.apps_hint.setText(
+                    "Nenhum app com pasta própria acessível. Os outros arquivos estão em “Armazenamento interno”."
+                    if self._platform() == "android" else
                     "Nenhum app com “Compartilhamento de Arquivos”. Ex.: VLC, Documents, Infuse. "
                     "Para arquivos do app Arquivos, use o botão Wi‑Fi abaixo.")
 
@@ -942,6 +990,14 @@ class MainWindow(QMainWindow):
                 return session
 
             return open_root
+        if place.kind == "volume":
+            def open_card() -> DeviceSession:
+                session = manager.open_media(udid)
+                session.root_path = session.home_path = place.bundle
+                session.root_label = place.name
+                return session
+
+            return open_card
         if place.kind in BACKUP_PLACES:
             info = self.devices.get(udid) or DeviceInfo(udid, "iPhone")
             snap = snapshot_dir(Path(self.settings.backup_dir), udid)
@@ -988,6 +1044,7 @@ class MainWindow(QMainWindow):
             self._release_session(self.session)
             self.session = session
             self.place = place
+            self._render_places(getattr(getattr(session, "media", session), "cards", ()))
             self.thumbs.reset(self._place_key(udid, place), factory)
             self.back_stack.clear()
             self.forward_stack.clear()
@@ -1106,7 +1163,9 @@ class MainWindow(QMainWindow):
             self.offer_files_backup()
             return
         if isinstance(exc, BackendUnavailableError):
-            self._show_backend_missing(str(exc))
+            self._missing = {self._platform(): str(exc)}
+            self._guide = self._platform()
+            self._show_no_devices()
             return
         if self.session is not None:
             # Já há conteúdo na tela: avisa numa faixa, sem trocar a tela.
@@ -1114,7 +1173,14 @@ class MainWindow(QMainWindow):
         else:
             self._set_browser_enabled(False)
             self.content.setCurrentWidget(self.empty)
-            if isinstance(exc, NotTrustedError):
+            android = self._platform() == "android"
+            if isinstance(exc, NotTrustedError) and android:
+                self.empty.show_state(
+                    "Permita a depuração USB",
+                    "O celular precisa autorizar este computador. O Ponte abre sozinho assim que você permitir.",
+                    ["Desbloqueie a tela do celular", "Marque “Sempre permitir neste computador”", "Toque em “Permitir”",
+                     "O aviso não apareceu? Tire o cabo e conecte de novo"], "Tentar agora")
+            elif isinstance(exc, NotTrustedError):
                 self.empty.show_state(
                     "Confie neste computador",
                     "O aparelho precisa autorizar o acesso. Isso só é pedido na primeira vez.",
@@ -1122,6 +1188,7 @@ class MainWindow(QMainWindow):
                      "Digite o código do aparelho, se ele pedir"], "Tentar agora")
             elif isinstance(exc, DeviceLockedError):
                 self.empty.show_state("Desbloqueie o aparelho",
+                                      str(exc) if android else
                                       "Por segurança, o iOS só libera os arquivos com a tela desbloqueada.",
                                       None, "Tentar agora")
             else:
@@ -1603,9 +1670,10 @@ class MainWindow(QMainWindow):
     def import_new_photos(self) -> None:
         if self.session is None or self.place.kind not in ("media", "gallery"):
             return
-        if not ImportDialog(self.settings, self).exec():
+        folder_key = "import_dir_android" if self.session.info.platform == "android" else "import_dir"
+        if not ImportDialog(self.settings, self, folder_key).exec():
             return
-        dest = Path(self.settings.import_dir)
+        dest = Path(getattr(self.settings, folder_key))
         try:
             dest.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -1682,8 +1750,8 @@ class MainWindow(QMainWindow):
             self._upload_to_files_app([p for p in paths if p.exists() and not p.is_symlink()])
             return
         if self.session is not None and (getattr(self.session, "read_only", False) or self.place.kind == "gallery"):
-            self.toast.show_message("Aqui não dá para enviar arquivos. Abra “Pastas da câmera (DCIM)” "
-                                    "ou a pasta de um app.")
+            self.toast.show_message("Aqui não dá para enviar arquivos. Abra “Pastas da câmera” "
+                                    "ou outro local da barra lateral.")
             return
         paths = [p for p in paths if p.exists() and not p.is_symlink()]
         if paths and self.session is not None:
@@ -1749,7 +1817,7 @@ class MainWindow(QMainWindow):
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Excluir do aparelho")
         box.setText(f"Excluir {what} do aparelho?")
-        box.setInformativeText("Os arquivos são apagados direto do iPhone/iPad e não vão para a lixeira.")
+        box.setInformativeText("Os arquivos são apagados direto do aparelho e não vão para a lixeira.")
         delete = box.addButton("Excluir", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
         box.exec()
@@ -1954,7 +2022,9 @@ class MainWindow(QMainWindow):
     def open_wifi(self) -> None:
         from ponte.gui.wifi_dialog import WifiDialog
 
-        inbox = Path(self.settings.download_dir) / "Recebidos do iPhone"
+        inbox = Path(self.settings.download_dir) / "Recebidos do iPhone"  # nome usado até a 1.5
+        if not inbox.is_dir():
+            inbox = inbox.with_name("Recebidos do celular")
         dlg = WifiDialog(inbox, self)
         dlg.exec()
 
