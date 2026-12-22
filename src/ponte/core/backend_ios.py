@@ -15,6 +15,7 @@ pelo nome da classe, que é estável entre versões.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import inspect
 import logging
 import sys
@@ -138,8 +139,17 @@ class _AsyncRunner:
                 cls._instance = _AsyncRunner()
             return cls._instance
 
-    def run(self, coro: Any, timeout: float | None = 120) -> Any:
-        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+    def run(self, coro: Any, timeout: float | None = 120, cancel: Any = None) -> Any:
+        future = asyncio.run_coroutine_threadsafe(coro, self.loop)
+        if cancel is None:
+            return future.result(timeout)
+        while True:  # sem limite de tempo, mas o cancelamento vale mesmo se o aparelho parar de responder
+            try:
+                return future.result(0.25)
+            except concurrent.futures.TimeoutError:
+                if cancel.cancelled:
+                    future.cancel()
+                    cancel.check()
 
 
 def resolve(value: Any) -> Any:
@@ -585,7 +595,10 @@ class IOSDeviceManager:
             except (TypeError, ValueError):
                 kwargs = wanted
             log.info("Backup %s iniciado em %s", "completo" if full else "incremental", base_dir)
-            call(service.backup, **kwargs)
+            result = service.backup(**kwargs)
+            if inspect.isawaitable(result):
+                # um backup completo leva muito mais que os 120 s das outras chamadas
+                _AsyncRunner.get().run(result, timeout=None, cancel=cancel)
         except PassThroughError:
             self._forget(udid)
             raise

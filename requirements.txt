@@ -1,5 +1,5 @@
-pymobiledevice3>=4.0
-PySide6-Essentials>=6.6
-qrcode>=7.4
-Pillow>=10.0
-pillow-heif>=0.16
+pymobiledevice3>=11.78,<12
+PySide6-Essentials>=6.6,<7
+qrcode>=7.4,<9
+Pillow>=10.0,<14
+pillow-heif>=0.16,<2

@@ -27,8 +27,10 @@ import sqlite3
 import tempfile
 import uuid
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import BinaryIO
 
 from ponte.core.backend import (
     DEFAULT_CHUNK,
@@ -322,20 +324,28 @@ class BackupFilesSession:
         path = normalize_device_path(path)
         return path == "/" or path in self._entries
 
-    def _open(self, path: str):
+    @contextmanager
+    def _open(self, path: str) -> Iterator[BinaryIO]:
         path = normalize_device_path(path)
         file_id = self._file_ids.get(path)
         if file_id is None:
             raise RemoteFileNotFoundError(f"Arquivo não encontrado: {path}")
         if self._decryptor is not None:
             domain, rel = self._origin[path]
-            return open(self._decryptor.extract(rel, domain), "rb")  # noqa: SIM115
+            plain = self._decryptor.extract(rel, domain)
+            try:
+                with open(plain, "rb") as fh:
+                    yield fh
+            finally:
+                plain.unlink(missing_ok=True)  # a cópia decifrada não fica no disco depois de lida
+            return
         data = self._data_path(file_id)
         if not data.is_file():
-            if self._entries[path].size == 0:
-                return open(self._empty(), "rb")  # noqa: SIM115
-            raise RemoteFileNotFoundError("O arquivo não veio no backup (talvez esteja só no iCloud).")
-        return open(data, "rb")  # noqa: SIM115
+            if self._entries[path].size != 0:
+                raise RemoteFileNotFoundError("O arquivo não veio no backup (talvez esteja só no iCloud).")
+            data = self._empty()
+        with open(data, "rb") as fh:
+            yield fh
 
     def _empty(self) -> Path:
         p = Path(tempfile.gettempdir()) / "ponte-vazio.bin"
