@@ -69,7 +69,7 @@ class PhotoImporter:
              on_found: Callable[[int], None] | None = None) -> list[FileEntry]:
         found: list[FileEntry] = []
         stack = []
-        for root in ("/DCIM", "/PhotoData/CPLAssets"):  # rolo da câmera + originais vindos do iCloud
+        for root in self.session.media_roots:
             try:
                 if self.session.stat(root).is_dir:
                     stack.append(root)

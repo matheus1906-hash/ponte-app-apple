@@ -288,8 +288,7 @@ class DeviceCard(QWidget):
         name = QLabel(info.name)
         name.setObjectName("deviceName")
         if info.trusted:
-            sub_text = " · ".join(x for x in (f"iOS {info.ios_version}" if info.ios_version else "",
-                                              info.connection.value) if x)
+            sub_text = " · ".join(x for x in (info.os_label, info.connection.value) if x)
         else:
             sub_text = "Toque em “Confiar” no aparelho"
         sub = QLabel(sub_text)
@@ -415,16 +414,16 @@ class Breadcrumb(QWidget):
         self._lay.setContentsMargins(0, 0, 0, 0)
         self._lay.setSpacing(0)
 
-    def set_path(self, path: str, root_label: str) -> None:
+    def set_path(self, path: str, root_label: str, root: str = "/") -> None:
         while self._lay.count():
             item = self._lay.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
         if not root_label:
             return
-        parts = [p for p in path.split("/") if p]
-        crumbs = [(root_label, "/")]
-        acc = ""
+        acc = root.rstrip("/")
+        parts = [p for p in path[len(acc):].split("/") if p]
+        crumbs = [(root_label, root)]
         for part in parts:
             acc += "/" + part
             crumbs.append((part, acc))

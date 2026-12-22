@@ -19,12 +19,16 @@ from ponte.core.backend import (
     DeviceError,
     RemoteFileNotFoundError,
 )
+from ponte.core.backend_ios import IOS_MEDIA_ROOTS
 from ponte.core.models import AppInfo, Connection, DeviceInfo, DeviceStatus, FileEntry
 from ponte.core.paths import normalize_device_path
 
 
 class FolderSession:
     """Implementa `DeviceSession` sobre uma pasta local."""
+
+    root_path = "/"
+    media_roots = IOS_MEDIA_ROOTS
 
     def __init__(
         self,

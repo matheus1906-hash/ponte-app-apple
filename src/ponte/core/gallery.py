@@ -32,27 +32,24 @@ MEDIA_EXTENSIONS = {
     "jpg", "jpeg", "heic", "heif", "png", "gif", "dng", "tif", "tiff", "webp", "avif",
     "mov", "mp4", "m4v", "hevc", "3gp",
 }
-# DCIM: o rolo da câmera. CPLAssets: originais que o Fotos do iCloud já baixou para o aparelho
-# (ex.: fotos tiradas em outro aparelho). Os dois guardam arquivos completos.
-GALLERY_ROOTS = ("/DCIM", "/PhotoData/CPLAssets")
 
 
 class GallerySession:
     """Expõe todas as fotos e vídeos guardados no aparelho como uma única pasta "/"."""
 
-    def __init__(self, media: DeviceSession, roots: tuple[str, ...] = GALLERY_ROOTS) -> None:
+    def __init__(self, media: DeviceSession) -> None:
         self.media = media
         self.info = media.info
         self.root_label = "Galeria"
-        self.home_path = "/"
-        self.roots = roots
+        self.home_path = self.root_path = "/"
+        self.media_roots = media.media_roots
         self.counts: dict[str, int] = {}  # quantos arquivos vieram de cada raiz (diagnóstico)
 
     def iter_listdir(self, path: str) -> Iterator[FileEntry]:
         if normalize_device_path(path) != "/":
             raise RemoteFileNotFoundError("A galeria não tem subpastas.")
         self.counts = {}
-        for root in self.roots:
+        for root in self.media_roots:
             found = 0
             stack = [root]
             while stack:

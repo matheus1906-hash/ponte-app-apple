@@ -221,6 +221,8 @@ class BackupFilesSession:
     """
 
     read_only = True
+    root_path = "/"
+    media_roots = ()
 
     def __init__(self, info: DeviceInfo, snapshot: Path, password: str | None = None,
                  scope: str = "files", app_names: dict[str, str] | None = None) -> None:

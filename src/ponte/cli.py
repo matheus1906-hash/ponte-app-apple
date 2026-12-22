@@ -91,7 +91,7 @@ def cmd_devices(manager: DeviceManager, args: argparse.Namespace) -> int:
         return 1
     for d in devices:
         status = "" if d.trusted else "  [toque em Confiar no aparelho]"
-        print(f"{d.udid}  {d.name}  {d.model}  iOS {d.ios_version}  {d.connection.value}{status}")
+        print(f"{d.udid}  {d.name}  {d.model}  {d.os_label}  {d.connection.value}{status}")
     return 0
 
 
