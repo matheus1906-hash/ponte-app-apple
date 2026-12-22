@@ -532,8 +532,9 @@ def test_other_device_that_fails_to_open_never_shows_the_previous_files(app, tmp
     win.close()
 
 
-def test_missing_apple_component_does_not_block_android(app, tmp_path):
+def test_missing_component_only_affects_its_own_platform(app, tmp_path, monkeypatch):
     from ponte.core.backend_mock import FolderDeviceManager, create_demo_manager
+    from ponte.gui import main_window
 
     demo = create_demo_manager(tmp_path / "devices")
     manager = FolderDeviceManager({})
@@ -554,6 +555,21 @@ def test_missing_apple_component_does_not_block_android(app, tmp_path):
     assert "não respondeu" in win.empty.text.text() and not win.empty.button.isHidden()
     win.empty.tab.emit(1)  # quem só tem Android segue sem ver o problema da Apple
     assert "Depuração USB" in win.empty.text.text() and win.empty.button.isHidden()
+
+    # Sem o ADB, a aba Android oferece a instalação; se ela falhar, o botão volta.
+    from PySide6.QtCore import QProcess
+
+    started = []
+    monkeypatch.setattr(QProcess, "startDetached", lambda exe, args: started.append(args[-1]))
+    monkeypatch.setattr(main_window, "find_adb", lambda: None)
+    monkeypatch.setattr(win, "_setup_script", lambda platform: tmp_path / f"setup_{platform}.ps1")
+    manager.missing = {"ios": "O serviço da Apple não respondeu.", "android": "O ADB não foi encontrado."}
+    poll(3)
+    assert win.empty.button.text() == main_window.INSTALL["android"]
+    win.empty.action.emit()
+    assert started[0].endswith("setup_android.ps1") and "Baixando" in win.empty.text.text()
+    win.empty.action.emit()
+    assert win.empty.button.text() == main_window.INSTALL["android"] and len(started) == 1
 
     manager._devices = {"DEMO-ANDROID-0003": demo._devices["DEMO-ANDROID-0003"]}
     poll(1)

@@ -129,7 +129,7 @@ echo  ==================================================
 echo     PRONTO!  Instalador: Ponte-Setup-%APPVER%.exe
 echo     (copiado para a Area de Trabalho)
 echo     Leve esse arquivo para qualquer PC com Windows 10/11:
-echo     ele instala o Ponte, o runtime e o componente da Apple.
+echo     ele instala o Ponte, o runtime e os componentes da Apple e do Android.
 echo  ==================================================
 echo.
 

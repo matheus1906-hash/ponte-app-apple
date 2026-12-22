@@ -106,6 +106,7 @@ def main(out_dir: str = "docs/img") -> int:
     wait(lambda: win.session is not None and win.session.info.platform == "android" and win.model.rowCount() > 5)
     win._request_visible_thumbs()
     wait(lambda: len(win.thumbs._cache) >= 10, 10)
+    win.transfer_card.hide()
     shot(win, "android.png")
     win.close()
 

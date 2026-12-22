@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ponte"
 dynamic = ["version"]
-description = "Transfira arquivos entre iPhone/iPad e Windows/Linux por cabo USB, sem nuvem."
+description = "Transfira arquivos entre iPhone, iPad ou Android e Windows/Linux por cabo USB, sem nuvem."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

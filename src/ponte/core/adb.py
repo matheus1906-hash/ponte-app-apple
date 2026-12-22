@@ -61,11 +61,11 @@ class AdbStat:
 
 
 def find_adb() -> str | None:
-    """O adb que vem com o Ponte, depois o do Android SDK, depois o do PATH."""
+    """O adb que o Ponte baixou (packaging/setup_android.ps1), depois o do Android SDK, depois o do PATH."""
     exe = "adb.exe" if sys.platform == "win32" else "adb"
     folders = []
-    if getattr(sys, "frozen", False):
-        folders.append(Path(sys.executable).parent / "tools" / "adb")
+    if os.environ.get("LOCALAPPDATA"):
+        folders.append(Path(os.environ["LOCALAPPDATA"]) / "Ponte" / "adb")
     for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
         if os.environ.get(var):
             folders.append(Path(os.environ[var]) / "platform-tools")
@@ -122,7 +122,8 @@ class AdbClient:
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 self._connect().close()
             except (OSError, subprocess.SubprocessError) as exc:
-                self._failure = f"Não foi possível iniciar o serviço do Android (ADB): {exc}."
+                log.warning("O ADB não iniciou: %s", exc)
+                self._failure = "O serviço do Android (ADB) não iniciou. O Ponte tenta de novo sozinho."
                 raise AdbUnavailableError(self._failure) from exc
             if not self._started:
                 self._started = True

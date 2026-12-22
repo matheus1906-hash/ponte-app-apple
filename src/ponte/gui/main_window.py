@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
 )
 
 from ponte import __app_name__, __version__
+from ponte.core.adb import find_adb
 from ponte.core.backend import (
     BackendUnavailableError,
     DeviceDisconnectedError,
@@ -111,7 +112,7 @@ from ponte.gui.workers import TaskRunner
 log = logging.getLogger(__name__)
 
 POLL_MS = 2500
-INSTALL_APPLE = "Instalar o componente da Apple"
+INSTALL = {"ios": "Instalar o componente da Apple", "android": "Instalar o componente do Android"}
 SERVICES = {"ios": "O serviço da Apple", "android": "O serviço do Android"}
 STATUS_MS = 30_000
 RETRY_DELAYS_MS = (3000, 5000, 8000, 12000, 15000)
@@ -216,7 +217,7 @@ class MainWindow(QMainWindow):
         self._poll_busy = False
         self._poll_failures = 0
         self._first_poll_done = False
-        self._apple_install_started = False
+        self._installing: set[str] = set()  # plataformas com a instalação do componente em andamento
         self._backend_missing = False
         self._guide = "ios"  # aba da tela inicial
         self._missing: dict[str, str] = {}  # {plataforma: por que o componente dela não responde}
@@ -685,27 +686,32 @@ class MainWindow(QMainWindow):
         self._show_no_devices()
 
     @staticmethod
-    def _apple_script() -> Path | None:
-        """Script que instala o Apple Devices/iTunes (vem com o instalador do Ponte)."""
+    def _setup_script(platform: str) -> Path | None:
+        """Script que instala o Apple Devices/iTunes ou o ADB (vem com o instalador do Ponte)."""
         if sys.platform != "win32":
             return None
         here = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
-        for candidate in (here / "tools" / "setup_apple.ps1", here / "packaging" / "setup_apple.ps1"):
+        name = "setup_android.ps1" if platform == "android" else "setup_apple.ps1"
+        for candidate in (here / "tools" / name, here / "packaging" / name):
             if candidate.is_file():
                 return candidate
         return None
 
     def _empty_action(self) -> None:
-        if self.empty.button.text() == INSTALL_APPLE:
-            self._apple_install_started = True
+        platform = self._guide
+        if self.empty.button.text() == INSTALL[platform]:
+            self._installing.add(platform)
             from PySide6.QtCore import QProcess
 
-            script = self._apple_script()
-            log.info("Instalando o componente da Apple: %s", script)
+            script = self._setup_script(platform)
+            log.info("Instalando o componente: %s", script)
             QProcess.startDetached("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)])
             self._show_no_devices()
             return
+        self._installing.discard(platform)  # não deu certo? o botão de instalar volta
         self._retry_now()
+        if self.empty.button.text() == "Tentar novamente" and self.session is None and not self.devices:
+            self._show_no_devices()
 
     def poll_devices(self) -> None:
         if self.manager is None or self._poll_busy or self._closing:
@@ -831,19 +837,32 @@ class MainWindow(QMainWindow):
         problem = self._missing.get(platform)
         if problem and platform == "ios":
             text, button = problem, "Tentar novamente"
-            if self._apple_install_started:
+            if platform in self._installing:
                 text = ("Instalando o componente da Apple. Acompanhe a janela azul que abriu; quando terminar, "
                         "conecte o iPhone: o Ponte reconecta sozinho.")
             elif sys.platform == "win32":
                 steps = ["Se ainda não tiver, instale o “Apple Devices” (Microsoft Store)\nou o iTunes",
                          "Se já tiver: abra o Apple Devices uma vez (isso liga o serviço)\nou reinicie o PC",
                          "Conecte o aparelho e desbloqueie a tela"]
-                button = INSTALL_APPLE if self._apple_script() else button
+                button = INSTALL[platform] if self._setup_script(platform) else button
             else:
                 steps = ["Instale o usbmuxd: sudo apt install usbmuxd (ou dnf install usbmuxd)",
                          "Conecte o aparelho e desbloqueie a tela"]
         elif problem:
-            text, button = f"{problem} Enquanto isso, use o Wi‑Fi.", "Tentar novamente"
+            text, button = problem, "Tentar novamente"
+            if platform in self._installing:
+                text = ("Baixando o componente do Android. Quando a janela que abriu fechar, conecte o celular: "
+                        "o Ponte reconecta sozinho em até 30 segundos.")
+            elif find_adb() is None and self._setup_script(platform):
+                button = INSTALL[platform]
+                text += (" Ele é baixado do Google (8 MB), nos termos do "
+                         f"<a href='https://developer.android.com/studio/terms' style='color:{ACCENT}'>Android SDK</a>.")
+            elif find_adb() is None and sys.platform != "win32":
+                text += " No Ubuntu: sudo apt install adb. No Fedora ou Arch, o pacote é o android-tools."
+        elif platform == "android" and sys.platform == "win32":
+            text += (" O celular não aparece? Instale o "
+                     f"<a href='https://developer.android.com/studio/run/oem-usb' style='color:{ACCENT}'>"
+                     "driver USB do fabricante</a>.")
         self.empty.show_state("Conecte seu celular", text, steps, button, "Sem cabo? Receber arquivos pelo Wi‑Fi",
                               tuple(label for label, _, _ in GUIDES.values()), list(GUIDES).index(platform))
         for w in self._device_widgets:
