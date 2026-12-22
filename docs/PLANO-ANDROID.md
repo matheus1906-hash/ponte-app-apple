@@ -1,6 +1,6 @@
 # Plano: Ponte 2.0, iPhone e Android
 
-Situação em 22/12/2026: PR 1 mesclado; PR 2 implementado em `feat/backend-android`. Base: `main` em `c8b58e8`.
+Situação em 22/12/2026: PRs 1 e 2 mesclados; PR 3 implementado em `feat/interface-android`. Base: `main` em `c8b58e8`.
 
 ## Resultado esperado
 
@@ -90,8 +90,6 @@ Cuidados obrigatórios, cada um com teste:
 - No Android 9, uma foto apagada ou renomeada pelo Ponte pode continuar listada no catálogo do celular por um tempo. O Ponte não limpa esse registro porque, nessas versões, apagar o registro também apaga o arquivo.
 - **Em aberto:** uma vez, em cerca de 150 idas e voltas de 20 MB, o arquivo baixado do Android 9 veio com conteúdo diferente e tamanho igual. Não se repetiu e a causa não foi encontrada. A verificação completa (SHA-256) agora compara com o hash calculado no celular e acusaria o erro; a rápida, que é a padrão, confere só o tamanho. Repetir o teste no celular real antes da 2.0.
 
-O Android fica desligado na interface (`android=False` em `gui/app.py`) até o PR 3.
-
 ### PR 3: interface
 
 - Barra lateral troca os locais conforme o aparelho selecionado; ícone e versão do Android no cartão.
@@ -103,6 +101,8 @@ O Android fica desligado na interface (`android=False` em `gui/app.py`) até o P
 - Modo demonstração com um Android; capturas de tela atualizadas.
 
 **Pronto quando:** os testes de interface cobrem trocar entre iPhone e Android, e o fluxo completo foi visto no emulador.
+
+**Decidido na implementação:** ao trocar de aparelho, os arquivos do anterior saem da tela na hora. Antes, se o novo não abrisse, "Excluir" agiria no aparelho errado. Os recebidos por Wi‑Fi vão para "Recebidos do celular", ou para "Recebidos do iPhone" se essa pasta já existir.
 
 ### PR 4: distribuição e versão 2.0.0
 

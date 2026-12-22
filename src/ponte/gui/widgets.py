@@ -75,6 +75,7 @@ class AppSettings:
     ask_folder: bool
     view_mode: str  # "grid" | "list"
     import_dir: str
+    import_dir_android: str
     by_date: bool
     convert_heic: bool
     sort_index: int
@@ -105,6 +106,8 @@ class AppSettings:
             ask_folder=str(s.value("ask_folder", "true")).lower() == "true",
             view_mode=str(s.value("view_mode", "grid")),
             import_dir=str(s.value("import_dir", str(Path(_default_download_dir()) / "Fotos do iPhone"))),
+            import_dir_android=str(s.value("import_dir_android",
+                                           str(Path(_default_download_dir()) / "Fotos do Android"))),
             by_date=str(s.value("by_date", "true")).lower() == "true",
             convert_heic=str(s.value("convert_heic", "false")).lower() == "true",
             sort_index=sort_index,
@@ -122,6 +125,7 @@ class AppSettings:
         s.setValue("ask_folder", "true" if self.ask_folder else "false")
         s.setValue("view_mode", self.view_mode)
         s.setValue("import_dir", self.import_dir)
+        s.setValue("import_dir_android", self.import_dir_android)
         s.setValue("by_date", "true" if self.by_date else "false")
         s.setValue("convert_heic", "true" if self.convert_heic else "false")
         s.setValue("sort_index", self.sort_index)
@@ -256,7 +260,7 @@ class AboutDialog(QDialog):
         name = QLabel(f"Ponte {__version__}")
         name.setObjectName("emptyTitle")
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        desc = QLabel("Arquivos entre iPhone/iPad e o computador,\npor cabo, sem nuvem e sem compactar.")
+        desc = QLabel("Arquivos entre o celular (iPhone, iPad ou Android) e o computador,\npor cabo, sem nuvem e sem compactar.")
         desc.setObjectName("emptyText")
         desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
         credit = QLabel(f"Desenvolvido por {__author__}")
@@ -290,7 +294,7 @@ class DeviceCard(QWidget):
         if info.trusted:
             sub_text = " · ".join(x for x in (info.os_label, info.connection.value) if x)
         else:
-            sub_text = "Toque em “Confiar” no aparelho"
+            sub_text = f"Toque em “{'Permitir' if info.platform == 'android' else 'Confiar'}” no aparelho"
         sub = QLabel(sub_text)
         sub.setObjectName("deviceSub")
         texts = QVBoxLayout()
@@ -310,6 +314,7 @@ class DeviceCard(QWidget):
 class EmptyState(QWidget):
     action = Signal()
     secondary = Signal()
+    tab = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -326,6 +331,9 @@ class EmptyState(QWidget):
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.text.setWordWrap(True)
         self.text.setOpenExternalLinks(True)
+        self.tabs = QWidget()
+        self.tabs_lay = QHBoxLayout(self.tabs)
+        self.tabs_lay.setContentsMargins(0, 6, 0, 6)
         self.steps = QWidget()
         self.steps_lay = QVBoxLayout(self.steps)
         self.steps_lay.setContentsMargins(0, 8, 0, 0)
@@ -352,6 +360,7 @@ class EmptyState(QWidget):
         col.addWidget(self.art)
         col.addSpacing(12)
         col.addWidget(self.title)
+        col.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignHCenter)
         col.addWidget(self.text)
         col.addWidget(self.steps, 0, Qt.AlignmentFlag.AlignHCenter)
         col.addSpacing(8)
@@ -367,8 +376,9 @@ class EmptyState(QWidget):
         lay.addStretch(2)
 
     def show_state(self, title: str, text: str = "", steps: list[str] | None = None,
-                   button: str | None = None, secondary: str | None = None) -> None:
-        state = (title, text, tuple(steps or ()), button, secondary)
+                   button: str | None = None, secondary: str | None = None,
+                   tabs: tuple[str, ...] = (), tab: int = 0) -> None:
+        state = (title, text, tuple(steps or ()), button, secondary, tabs, tab)
         if state == self._state:
             return  # nada mudou: não reconstrói (era uma das causas do pisca-pisca)
         self._state = state
@@ -378,9 +388,23 @@ class EmptyState(QWidget):
         self.title.setText(title)
         self.text.setText(text)
         self.text.setVisible(bool(text))
+        while self.tabs_lay.count():
+            chip = self.tabs_lay.takeAt(0).widget()
+            chip.hide()
+            chip.deleteLater()
+        for i, label in enumerate(tabs):
+            chip = QPushButton(label)
+            chip.setObjectName("chip")
+            chip.setCheckable(True)
+            chip.setChecked(i == tab)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(lambda _=False, i=i: self.tab.emit(i))
+            self.tabs_lay.addWidget(chip)
+        self.tabs.setVisible(bool(tabs))
         while self.steps_lay.count():
             item = self.steps_lay.takeAt(0)
             if item.widget():
+                item.widget().hide()  # deleteLater() só age depois: até lá ficaria por cima do novo
                 item.widget().deleteLater()
         for i, step in enumerate(steps or [], 1):
             row = QWidget()
@@ -418,6 +442,7 @@ class Breadcrumb(QWidget):
         while self._lay.count():
             item = self._lay.takeAt(0)
             if item.widget():
+                item.widget().hide()  # deleteLater() só age depois: até lá ficaria por cima do novo
                 item.widget().deleteLater()
         if not root_label:
             return
@@ -676,7 +701,7 @@ class StatusPanel(QFrame):
 # Importar fotos novas
 # ---------------------------------------------------------------------------
 class ImportDialog(QDialog):
-    def __init__(self, settings: AppSettings, parent: QWidget | None = None) -> None:
+    def __init__(self, settings: AppSettings, parent: QWidget | None = None, folder_key: str = "import_dir") -> None:
         super().__init__(parent)
         self.setWindowTitle("Importar fotos e vídeos novos")
         self.setMinimumWidth(520)
@@ -687,7 +712,8 @@ class ImportDialog(QDialog):
                       "Nada é apagado do aparelho.")
         text.setObjectName("emptyText")
         text.setWordWrap(True)
-        self.folder = QLineEdit(settings.import_dir)
+        self.folder = QLineEdit(getattr(settings, folder_key))
+        self.folder_key = folder_key  # iPhone e Android importam para pastas separadas
         pick = QPushButton("Escolher…")
         pick.clicked.connect(self._pick)
         row = QHBoxLayout()
@@ -723,7 +749,8 @@ class ImportDialog(QDialog):
             self.folder.setText(folder)
 
     def accept(self) -> None:
-        self.settings.import_dir = self.folder.text().strip() or self.settings.import_dir
+        if self.folder.text().strip():
+            setattr(self.settings, self.folder_key, self.folder.text().strip())
         self.settings.by_date = self.by_date.isChecked()
         self.settings.convert_heic = self.heic.isChecked() and self.heic.isEnabled()
         self.settings.save()

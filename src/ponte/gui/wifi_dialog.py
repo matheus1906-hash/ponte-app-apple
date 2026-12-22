@@ -1,4 +1,4 @@
-"""Janela "Wi‑Fi": QR code para o iPhone enviar/baixar arquivos pelo Safari."""
+"""Janela "Wi‑Fi": QR code para o celular enviar/baixar arquivos pelo navegador."""
 
 from __future__ import annotations
 
@@ -110,8 +110,8 @@ class WifiDialog(QDialog):
     def _build(self) -> None:
         title = QLabel("Receber e enviar pelo Wi‑Fi")
         title.setObjectName("emptyTitle")
-        sub = QLabel("Funciona com qualquer arquivo do iPhone, inclusive do app Arquivos (zip, PDF, iCloud Drive) "
-                     "— sem cabo e sem instalar nada no celular. O iPhone e o PC precisam estar na mesma rede.")
+        sub = QLabel("Funciona com iPhone e Android e com qualquer arquivo (fotos, zip, PDF, iCloud Drive…) "
+                     "— sem cabo e sem instalar nada no celular. O celular e o PC precisam estar na mesma rede.")
         sub.setObjectName("emptyText")
         sub.setWordWrap(True)
 
@@ -122,9 +122,9 @@ class WifiDialog(QDialog):
         self.qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.qr.setFixedSize(236, 236)
         left.addWidget(self.qr, 0, Qt.AlignmentFlag.AlignHCenter)
-        steps = QLabel("1. Abra a <b>Câmera</b> do iPhone e aponte para o código<br>"
-                       "2. Toque no link amarelo (abre no Safari)<br>"
-                       "3. Toque em <b>Escolher arquivos</b> → <b>Escolher arquivo</b>")
+        steps = QLabel("1. Abra a <b>Câmera</b> do celular e aponte para o código<br>"
+                       "2. Toque no link que aparecer (abre no navegador)<br>"
+                       "3. Toque em <b>Escolher arquivos</b>")
         steps.setObjectName("emptyText")
         steps.setWordWrap(True)
         self.steps = steps
@@ -134,7 +134,7 @@ class WifiDialog(QDialog):
             self.ip_combo.addItem(ip)
         self.ip_combo.currentIndexChanged.connect(self._on_ip_changed)
         self.ip_combo.setVisible(self.ip_combo.count() > 1)
-        self.ip_combo.setToolTip("Se o iPhone não abrir a página, tente outro endereço")
+        self.ip_combo.setToolTip("Se o celular não abrir a página, tente outro endereço")
         left.addWidget(self.ip_combo)
         url_row = QHBoxLayout()
         # Campo somente leitura: o endereço inteiro cabe (rola dentro do campo) e dá para selecionar.
@@ -160,7 +160,7 @@ class WifiDialog(QDialog):
 
         right = QVBoxLayout()
         right.setSpacing(8)
-        rec_title = QLabel("RECEBIDOS DO IPHONE")
+        rec_title = QLabel("RECEBIDOS DO CELULAR")
         rec_title.setObjectName("sectionLabel")
         right.addWidget(rec_title)
         self.progress_label = QLabel("Aguardando arquivos…")
@@ -180,7 +180,7 @@ class WifiDialog(QDialog):
         open_inbox.clicked.connect(self._open_inbox)
         right.addWidget(open_inbox)
 
-        send_title = QLabel("DO PC PARA O IPHONE")
+        send_title = QLabel("DO PC PARA O CELULAR")
         send_title.setObjectName("sectionLabel")
         right.addWidget(send_title)
         self.shared_list = QListWidget()
@@ -265,7 +265,7 @@ class WifiDialog(QDialog):
         self.url.setCursorPosition(0)  # mostra o começo (http://192.168…), não o fim
         pm = qr_pixmap(url, 220)
         if pm is None:
-            self.qr.setText("Digite no Safari do iPhone\no endereço abaixo")
+            self.qr.setText("Digite no navegador do celular\no endereço abaixo")
         else:
             self.qr.setPixmap(pm)
         if sys.platform == "win32":
@@ -303,10 +303,10 @@ class WifiDialog(QDialog):
             self.progress.hide()
             self.progress_label.setText(f"Não foi possível receber {data['name']}. Tente enviar de novo.")
         elif kind == "sent":
-            self.progress_label.setText(f"O iPhone baixou {data['name']}")
+            self.progress_label.setText(f"O celular baixou {data['name']}")
 
     def _add_shared(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "Arquivos para o iPhone baixar", str(Path.home()))
+        files, _ = QFileDialog.getOpenFileNames(self, "Arquivos para o celular baixar", str(Path.home()))
         for f in files:
             try:
                 self.server.share(Path(f))

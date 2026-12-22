@@ -267,10 +267,16 @@ def test_no_device_screen_is_not_stuck_and_text_fits(app, tmp_path):
     from ponte.core.backend_mock import FolderDeviceManager
 
     win, _ = make_window(tmp_path, FolderDeviceManager({}))
-    assert wait_until(app, lambda: win.empty.title.text() == "Conecte seu iPhone ou iPad")
+    assert wait_until(app, lambda: win.empty.title.text() == "Conecte seu celular")
     text = win.empty.text
-    needed = text.heightForWidth(text.width())
-    assert text.height() >= needed - 2  # o rótulo recebeu altura para todas as linhas
+    for tab in (0, 1):  # iPhone e Android
+        win.empty.tab.emit(tab)
+        wait_until(app, lambda: False, 0.2)
+        assert text.height() >= text.heightForWidth(text.width()) - 2  # altura para todas as linhas
+        for i in range(win.empty.steps_lay.count()):
+            row = win.empty.steps_lay.itemAt(i).widget()
+            assert row.height() >= row.sizeHint().height()
+    assert "Permitir" in row.layout().itemAt(1).widget().text()
     win.close()
 
 
@@ -463,3 +469,114 @@ def test_navigation_stops_at_session_root(app, tmp_path):
     buttons[0].click()
     buttons[1].click()
     assert clicked == [root, f"{root}/Download"]
+
+
+def place_names(win):
+    return [win.places.item(i).text() for i in range(win.places.count())]
+
+
+def test_switch_between_iphone_and_android(app, tmp_path, monkeypatch):
+    from ponte.gui import main_window
+    from ponte.gui.places import STORAGE
+
+    imports = []
+    monkeypatch.setattr(main_window.ImportDialog, "exec", lambda self: imports.append(self.folder_key) or 1)
+    win, _ = make_window(tmp_path)
+    win.settings.import_dir_android = str(tmp_path / "do-android")
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
+    assert "No meu iPhone" in place_names(win)
+
+    win.select_device("DEMO-ANDROID-0003")
+    assert win.model.rowCount() == 0  # nada do iPhone fica na tela enquanto o outro abre
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 14)  # câmera + WhatsApp + SD
+    assert place_names(win) == ["Galeria", "Pastas da câmera", "Armazenamento interno", "Cartão SD"]
+    assert not win.banner.isVisible()
+    win.import_new_photos()
+    assert wait_until(app, lambda: win.active_job is None and not win.queue, 20)
+    photos = [p for p in (tmp_path / "do-android").rglob("*.jpg")]
+    assert imports == ["import_dir_android"] and len(photos) == 14 and not (tmp_path / "importados").exists()
+
+    win.open_place(STORAGE)
+    assert wait_until(app, lambda: win.place == STORAGE and win.model.rowCount() == 3)
+    assert {e.name for e in win.model.entries()} == {"DCIM", "Download", "Android"} and win.btn_upload.isVisible()
+    card = win.places.item(3)
+    win._on_place_clicked(card)
+    assert wait_until(app, lambda: win.cwd == "/storage/4BA3-15F2" and win.model.rowCount() == 1)
+    assert not win.btn_up.isEnabled() and win.places.count() == 4
+
+    win.select_device("DEMO-IPHONE-0001")
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
+    assert "No meu iPhone" in place_names(win)
+    win.close()
+
+
+def test_other_device_that_fails_to_open_never_shows_the_previous_files(app, tmp_path):
+    """Com os arquivos do iPhone na tela e o Android selecionado, "Excluir" agiria no aparelho errado."""
+    from ponte.core.backend import NotTrustedError
+
+    win, manager = make_window(tmp_path)
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
+    real, state = manager.open_media, {"trusted": False}
+
+    def open_media(udid):
+        if "ANDROID" in udid and not state["trusted"]:
+            raise NotTrustedError("toque em Permitir")
+        return real(udid)
+
+    manager.open_media = open_media
+    win.select_device("DEMO-ANDROID-0003")
+    assert wait_until(app, lambda: win.empty.title.text() == "Permita a depuração USB")
+    assert win.session is None and win.content.currentWidget() is win.empty and not win.btn_delete.isEnabled()
+    state["trusted"] = True  # tocou em "Permitir": abre sozinho
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 14, 15)
+    win.close()
+
+
+def test_missing_apple_component_does_not_block_android(app, tmp_path):
+    from ponte.core.backend_mock import FolderDeviceManager, create_demo_manager
+
+    demo = create_demo_manager(tmp_path / "devices")
+    manager = FolderDeviceManager({})
+    manager.missing = {"ios": "O serviço da Apple não respondeu."}
+    win, _ = make_window(tmp_path, manager)
+
+    def poll(times):
+        win.poll_timer.stop()
+        for _ in range(times):
+            before = manager.calls.get("list_devices", 0)
+            win._poll_busy = False
+            win.poll_devices()
+            assert wait_until(app, lambda: manager.calls["list_devices"] > before and not win._poll_busy)
+
+    assert wait_until(app, lambda: win.empty.title.text() == "Conecte seu celular")
+    assert win.empty.button.isHidden()  # uma falha isolada não assusta ninguém
+    poll(3)
+    assert "não respondeu" in win.empty.text.text() and not win.empty.button.isHidden()
+    win.empty.tab.emit(1)  # quem só tem Android segue sem ver o problema da Apple
+    assert "Depuração USB" in win.empty.text.text() and win.empty.button.isHidden()
+
+    manager._devices = {"DEMO-ANDROID-0003": demo._devices["DEMO-ANDROID-0003"]}
+    poll(1)
+    assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 14)
+    assert not win.banner.isVisible()
+    manager.missing = {"android": "sem ADB"}  # agora o problema é do aparelho aberto: avisa sem trocar a tela
+    poll(3)
+    assert win.banner.text.text().startswith("O serviço do Android") and win.session is not None
+    manager.missing = {}
+    poll(1)
+    assert not win.banner.isVisible()
+    win.close()
+
+
+def test_wifi_keeps_the_folder_of_older_versions(app, tmp_path, monkeypatch):
+    from ponte.gui import wifi_dialog
+
+    used = []
+    monkeypatch.setattr(wifi_dialog, "WifiDialog", lambda inbox, parent: used.append(inbox.name) or type(
+        "D", (), {"exec": lambda self: 0})())
+    win, _ = make_window(tmp_path)
+    win.open_wifi()
+    (tmp_path / "baixados" / "Recebidos do iPhone").mkdir(parents=True)
+    win.open_wifi()
+    assert used == ["Recebidos do celular", "Recebidos do iPhone"]
+    win.close()

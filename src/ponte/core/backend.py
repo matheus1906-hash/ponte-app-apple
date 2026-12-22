@@ -167,6 +167,12 @@ class CombinedDeviceManager:
         """Por que alguma plataforma não respondeu na última busca (explica uma lista vazia)."""
         return [str(e) for e in self._errors if e]
 
+    @property
+    def missing(self) -> dict[str, str]:
+        """{plataforma: motivo} de quem está sem o componente do sistema na última busca."""
+        return {m.platform: str(e) for m, e in zip(self._managers, self._errors)
+                if isinstance(e, BackendUnavailableError)}
+
     def _of(self, udid: str) -> DeviceManager:
         try:
             return self._owner[udid]
@@ -193,7 +199,7 @@ class CombinedDeviceManager:
         return self._of(udid).backup_files_app(udid, base_dir, progress, cancel)
 
 
-def get_manager(demo: bool = False, android: bool = True) -> DeviceManager:
+def get_manager(demo: bool = False) -> DeviceManager:
     """Retorna o gerenciador real ou o de demonstração."""
     if demo:
         from ponte.core.backend_mock import create_demo_manager
@@ -202,4 +208,4 @@ def get_manager(demo: bool = False, android: bool = True) -> DeviceManager:
     from ponte.core.backend_android import AndroidDeviceManager
     from ponte.core.backend_ios import IOSDeviceManager
 
-    return CombinedDeviceManager([IOSDeviceManager(), *([AndroidDeviceManager()] if android else [])])
+    return CombinedDeviceManager([IOSDeviceManager(), AndroidDeviceManager()])

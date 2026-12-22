@@ -105,6 +105,7 @@ class AdbSession:
         self.media_roots = media_roots
         self._client = client
         self._volumes = volumes
+        self.cards = volumes[1:]  # cartões SD: viram locais na barra lateral
         self._ls_v2 = ls_v2
         self._lock = threading.RLock()
         self._sync: AdbSync | None = None  # conexão das consultas; cada cópia usa a sua
@@ -252,6 +253,8 @@ def _disk_usage(df: str) -> tuple[int, int] | None:
 
 
 class AndroidDeviceManager:
+    platform = "android"
+
     def __init__(self, client: AdbClient | None = None) -> None:
         self._client = client or AdbClient()
         self._known: dict[str, DeviceInfo] = {}

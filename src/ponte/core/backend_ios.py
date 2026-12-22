@@ -368,6 +368,8 @@ class AfcSession:
 # Gerenciador
 # ----------------------------------------------------------------------------
 class IOSDeviceManager:
+    platform = "ios"
+
     """Detecta aparelhos e abre sessões.
 
     Regras para a interface não "piscar":

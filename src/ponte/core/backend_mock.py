@@ -19,6 +19,7 @@ from ponte.core.backend import (
     DeviceError,
     RemoteFileNotFoundError,
 )
+from ponte.core.backend_android import MEDIA_FOLDERS
 from ponte.core.backend_ios import IOS_MEDIA_ROOTS
 from ponte.core.models import AppInfo, Connection, DeviceInfo, DeviceStatus, FileEntry
 from ponte.core.paths import normalize_device_path
@@ -195,6 +196,13 @@ class FolderDeviceManager:
     def open_media(self, udid: str) -> FolderSession:
         info, root = self._get(udid)
         media = root / "media"
+        if info.platform == "android" and (media / "storage").is_dir():
+            volumes = ("/storage/emulated/0", *(f"/storage/{p.name}" for p in sorted((media / "storage").iterdir())
+                                                if p.name != "emulated"))
+            session = FolderSession(info, media, "Armazenamento interno", home_path=f"{volumes[0]}/DCIM")
+            session.root_path, session.cards = volumes[0], volumes[1:]
+            session.media_roots = tuple(f"{v}/{folder}" for v in volumes for folder in MEDIA_FOLDERS)
+            return session
         return FolderSession(info, media, home_path="/DCIM" if (media / "DCIM").is_dir() else "/")
 
     def open_app(self, udid: str, bundle_id: str, name: str | None = None) -> FolderSession:
@@ -308,8 +316,23 @@ def create_demo_manager(base: Path | None = None) -> FolderDeviceManager:
     (files_app / "Documentos" / "contrato.pdf").write_bytes(b"%PDF-1.7\n" + os.urandom(50_000))
     (files_app / "lista de compras.txt").write_text("arroz, feijão, café\n", encoding="utf-8")
 
-    devices = {d.udid: (d, base / d.udid) for d in (phone, ipad)}
-    apps = {phone.udid: [AppInfo("com.example.notas", "Notas Exemplo")]}
+    android = DeviceInfo("DEMO-ANDROID-0003", "Android de Demonstração", "Pixel 9", "16", platform="android")
+    storage = base / android.udid / "media" / "storage"
+    whatsapp = "emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"
+    for n, (folder, count) in enumerate((("emulated/0/DCIM/Camera", 9), (whatsapp, 3), ("4BA3-15F2/DCIM/Camera", 2))):
+        (storage / folder).mkdir(parents=True, exist_ok=True)
+        for i in range(count):
+            img = storage / folder / f"IMG_2026{n}{i:03d}.jpg"
+            _demo_image(img, 60 + n * 10 + i)
+            when = time.time() - (i * 5 + n) * 86400
+            os.utime(img, (when, when))
+    (storage / "emulated/0/Download").mkdir(exist_ok=True)
+    (storage / "emulated/0/Download/boleto.pdf").write_bytes(b"%PDF-1.7\n" + os.urandom(20_000))
+    (base / android.udid / "apps" / "com.whatsapp" / "Documents").mkdir(parents=True, exist_ok=True)
+
+    devices = {d.udid: (d, base / d.udid) for d in (phone, ipad, android)}
+    apps = {phone.udid: [AppInfo("com.example.notas", "Notas Exemplo")],
+            android.udid: [AppInfo("com.whatsapp", "WhatsApp")]}
     return FolderDeviceManager(devices, apps)
 
 
