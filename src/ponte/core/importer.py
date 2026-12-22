@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ponte.core.backend import DeviceSession, PermissionDeniedError, RemoteFileNotFoundError
-from ponte.core.gallery import MEDIA_EXTENSIONS, MONTHS
+from ponte.core.backend import DeviceSession
+from ponte.core.gallery import MONTHS, iter_media
 from ponte.core.models import FileEntry
 from ponte.core.paths import safe_local_join, safe_local_name
 from ponte.core.transfer import CancelToken, Direction, TransferItem, TransferResult
@@ -68,26 +68,13 @@ class PhotoImporter:
     def scan(self, cancel: CancelToken | None = None,
              on_found: Callable[[int], None] | None = None) -> list[FileEntry]:
         found: list[FileEntry] = []
-        stack = []
         for root in self.session.media_roots:
-            try:
-                if self.session.stat(root).is_dir:
-                    stack.append(root)
-            except (RemoteFileNotFoundError, PermissionDeniedError):
-                continue
-        while stack:
-            if cancel:
-                cancel.check()
-            folder = stack.pop()
-            for entry in self.session.iter_listdir(folder):
-                if entry.name.startswith("."):
-                    continue
-                if entry.is_dir:
-                    stack.append(entry.path)
-                elif entry.extension in MEDIA_EXTENSIONS:
-                    found.append(entry)
-                    if on_found and len(found) % 50 == 0:
-                        on_found(len(found))
+            for entry in iter_media(self.session, root, strict=True):
+                if cancel:
+                    cancel.check()
+                found.append(entry)
+                if on_found and len(found) % 50 == 0:
+                    on_found(len(found))
         found.sort(key=lambda e: (e.mtime or 0, e.name))
         return found
 

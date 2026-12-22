@@ -155,10 +155,17 @@ class CombinedDeviceManager:
         for t in threads:
             t.join()
         if self._errors and all(self._errors):
+            if len(self._errors) > 1 and all(isinstance(e, BackendUnavailableError) for e in self._errors):
+                raise BackendUnavailableError(" ".join(self.problems))
             raise self._errors[0]
         for manager, devices in zip(self._managers, self._last):
             self._owner.update((d.udid, manager) for d in devices)
         return [d for devices in self._last for d in devices]
+
+    @property
+    def problems(self) -> list[str]:
+        """Por que alguma plataforma não respondeu na última busca (explica uma lista vazia)."""
+        return [str(e) for e in self._errors if e]
 
     def _of(self, udid: str) -> DeviceManager:
         try:
@@ -186,12 +193,13 @@ class CombinedDeviceManager:
         return self._of(udid).backup_files_app(udid, base_dir, progress, cancel)
 
 
-def get_manager(demo: bool = False) -> DeviceManager:
+def get_manager(demo: bool = False, android: bool = True) -> DeviceManager:
     """Retorna o gerenciador real ou o de demonstração."""
     if demo:
         from ponte.core.backend_mock import create_demo_manager
 
         return create_demo_manager()
+    from ponte.core.backend_android import AndroidDeviceManager
     from ponte.core.backend_ios import IOSDeviceManager
 
-    return CombinedDeviceManager([IOSDeviceManager()])
+    return CombinedDeviceManager([IOSDeviceManager(), *([AndroidDeviceManager()] if android else [])])

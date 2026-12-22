@@ -1,6 +1,6 @@
 # Plano: Ponte 2.0, iPhone e Android
 
-Situação em 22/12/2026: plano aprovado, PR 1 implementado em `feat/nucleo-multiplataforma`. Base: `main` em `c8b58e8`.
+Situação em 22/12/2026: PR 1 mesclado; PR 2 implementado em `feat/backend-android`. Base: `main` em `c8b58e8`.
 
 ## Resultado esperado
 
@@ -77,10 +77,20 @@ Cuidados obrigatórios, cada um com teste:
 - nunca apagar a raiz de um volume;
 - cancelar ou perder o cabo no meio fecha a conexão e não deixa arquivo parcial;
 - arquivo acima de 4 GB com tamanho correto;
-- foto enviada ou renomeada avisa o Android, para aparecer na galeria do celular;
+- foto enviada ou renomeada avisa o Android, para aparecer na galeria do celular (só do 8 ao 10: no 16 o sistema percebe sozinho);
 - aparelho recém-ligado e nunca desbloqueado mostra "Desbloqueie o aparelho".
 
 **Pronto quando:** os testes passam no Windows e no Linux, e baixar, enviar, substituir, renomear e excluir funcionam no emulador.
+
+**O que o emulador mostrou (Android 9 e 16):**
+
+- Num celular recém-instalado, a pasta `Android` pode não existir. O bloqueio é detectado pelo estado do usuário e pela existência do armazenamento, não por essa pasta.
+- No Android 9, consultar o tamanho de um arquivo por vez levou 5 s para 2.000 arquivos; em lotes, 0,2 s.
+- `Android/data` é legível pelo ADB no emulador com Android 16. Falta confirmar em aparelho de marca.
+- No Android 9, uma foto apagada ou renomeada pelo Ponte pode continuar listada no catálogo do celular por um tempo. O Ponte não limpa esse registro porque, nessas versões, apagar o registro também apaga o arquivo.
+- **Em aberto:** uma vez, em cerca de 150 idas e voltas de 20 MB, o arquivo baixado do Android 9 veio com conteúdo diferente e tamanho igual. Não se repetiu e a causa não foi encontrada. A verificação completa (SHA-256) agora compara com o hash calculado no celular e acusaria o erro; a rápida, que é a padrão, confere só o tamanho. Repetir o teste no celular real antes da 2.0.
+
+O Android fica desligado na interface (`android=False` em `gui/app.py`) até o PR 3.
 
 ### PR 3: interface
 
