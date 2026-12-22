@@ -87,6 +87,7 @@ from ponte.core.transfer import (
     format_size,
 )
 from ponte.gui.file_model import ENTRY_ROLE, FileModel, FileProxy
+from ponte.gui.places import BACKUP_PLACES, FILES_APP, GALLERY, IOS_PLACES, Place
 from ponte.gui.theme import ACCENT, DANGER, MUTED, TEXT, device_icon, file_icon, line_icon
 from ponte.gui.thumbnails import ThumbnailService
 from ponte.gui.widgets import (
@@ -121,21 +122,6 @@ SORTS = (("Data da foto: mais recentes", 2, _DESC), ("Data da foto: mais antigas
          ("Maiores primeiro", 1, _DESC), ("Menores primeiro", 1, _ASC), ("Tipo", 4, _ASC))
 GROUPS = (("none", "Sem agrupar"), ("day", "Por dia"), ("month", "Por mês"), ("year", "Por ano"))
 CHIPS = (("all", "Tudo"), ("photos", "Fotos"), ("videos", "Vídeos"), ("other", "Outros"))
-
-
-@dataclass(frozen=True)
-class Place:
-    kind: str  # "gallery" | "media" | "app" | "files"
-    bundle: str | None = None
-    name: str = "Galeria"
-
-
-GALLERY = Place("gallery", None, "Galeria")
-DCIM = Place("media", None, "Pastas da câmera")
-FILES_APP = Place("files", None, "No meu iPhone")
-MEDIA_ROOT = Place("media_root", None, "Toda a mídia")
-EXPLORER = Place("backup_all", None, "Explorador completo")
-BACKUP_PLACES = ("files", "backup_all")
 
 
 @dataclass
@@ -334,19 +320,12 @@ class MainWindow(QMainWindow):
         self.places.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.places.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.places.setIconSize(QSize(20, 20))
-        for place, icon, tip in (
-                (GALLERY, "image", "Todas as fotos e vídeos juntos, do mais recente ao mais antigo"),
-                (DCIM, "folder", "As pastas do rolo da câmera como o iPhone guarda (100APPLE, 101APPLE…)"),
-                (MEDIA_ROOT, "folder", "Toda a área de mídia que o iPhone libera pelo cabo (DCIM, Downloads, "
-                                       "gravações, livros, PhotoData…)"),
-                (FILES_APP, "doc", "Arquivos de “No meu iPhone” no app Arquivos (zip, PDF…), lidos pelo backup"),
-                (EXPLORER, "archive", "Tudo o que o iOS deixa sair pelo cabo: app Arquivos, dados de cada app "
-                                      "(ex.: mídias do WhatsApp), grupos de apps e sistema — via backup")):
+        for place, icon, tip in IOS_PLACES:
             item = QListWidgetItem(file_icon(icon, 40), place.name)
             item.setData(Qt.ItemDataRole.UserRole, place)
             item.setToolTip(tip)
             self.places.addItem(item)
-        self.places.setFixedHeight(5 * 42 + 6)
+        self.places.setFixedHeight(len(IOS_PLACES) * 42 + 6)
         self.places.itemClicked.connect(self._on_place_clicked)
         lay.addWidget(self.places)
 
@@ -809,7 +788,7 @@ class MainWindow(QMainWindow):
 
     def _render_devices(self, devices: OrderedDict[str, DeviceInfo]) -> None:
         old = self.devices
-        log.info("Aparelhos: %s", ", ".join(f"{d.name} ({d.model or '?'}, iOS {d.ios_version or '?'}, "
+        log.info("Aparelhos: %s", ", ".join(f"{d.name} ({d.model or '?'}, {d.os_label or '?'}, "
                                               f"{'confiado' if d.trusted else 'aguardando confiança'})"
                                               for d in devices.values()) or "nenhum")
         self.devices = devices
@@ -959,7 +938,7 @@ class MainWindow(QMainWindow):
         if place.kind == "media_root":
             def open_root() -> DeviceSession:
                 session = manager.open_media(udid)
-                session.home_path = "/"
+                session.home_path = session.root_path
                 return session
 
             return open_root
@@ -1214,7 +1193,7 @@ class MainWindow(QMainWindow):
             self.search.clear()
             self.proxy.set_text("")
             self.search.blockSignals(False)
-        self.breadcrumb.set_path(path, self.session.root_label)
+        self.breadcrumb.set_path(path, self.session.root_label, self.session.root_path)
         self._update_nav_buttons()
         self._load_listing(scroll_top=True)
 
@@ -1291,7 +1270,7 @@ class MainWindow(QMainWindow):
             if self._banner_callback is None:  # some só avisos de erro; a faixa do app Arquivos fica
                 self.banner.hide()
             self._after_entries_changed()
-            if self.place.kind == "gallery":
+            if self.place.kind == "gallery" and session.info.platform == "ios":
                 self._check_icloud_only(entries)
 
         def fail(exc: BaseException) -> None:
@@ -1332,7 +1311,7 @@ class MainWindow(QMainWindow):
         if isinstance(exc, RemoteFileNotFoundError):
             self.toast.show_message("Essa pasta não existe mais.")
             self._cache.pop((self._place_key(self.current_udid or "", self.place), path), None)
-            if path != "/":
+            if self.session is not None and path != self.session.root_path:
                 self.navigate(device_parent(path), record=False)
         elif isinstance(exc, DeviceLockedError):
             self._banner("O aparelho está bloqueado. Desbloqueie a tela para continuar.", "Tentar agora")
@@ -1372,14 +1351,14 @@ class MainWindow(QMainWindow):
             self.navigate(self.forward_stack.pop(), record=False)
 
     def go_up(self) -> None:
-        if self.cwd != "/":
+        if self.session is not None and self.cwd != self.session.root_path:
             self.navigate(device_parent(self.cwd))
 
     def _update_nav_buttons(self) -> None:
         enabled = self.session is not None
         self.btn_back.setEnabled(enabled and bool(self.back_stack))
         self.btn_forward.setEnabled(enabled and bool(self.forward_stack))
-        self.btn_up.setEnabled(enabled and self.cwd != "/")
+        self.btn_up.setEnabled(enabled and self.cwd != self.session.root_path)
 
     def _set_browser_enabled(self, enabled: bool) -> None:
         for w in (self.btn_refresh, self.search, self.btn_newfolder, self.btn_delete, self.btn_upload,

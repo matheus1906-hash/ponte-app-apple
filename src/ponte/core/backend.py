@@ -7,11 +7,15 @@ na interface.
 
 from __future__ import annotations
 
+import logging
+import threading
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from ponte.core.models import AppInfo, DeviceInfo, DeviceStatus, FileEntry
+
+log = logging.getLogger(__name__)
 
 DEFAULT_CHUNK = 1024 * 1024  # 1 MiB: bom equilíbrio entre vazão USB e memória
 
@@ -63,6 +67,8 @@ class DeviceSession(Protocol):
     info: DeviceInfo
     root_label: str  # nome amigável: "Fotos e vídeos" ou o nome do app
     home_path: str  # pasta inicial sugerida ao abrir a sessão
+    root_path: str  # pasta mais alta que a interface mostra
+    media_roots: tuple[str, ...]  # pastas varridas pela galeria e pela importação de fotos
 
     def listdir(self, path: str) -> list[FileEntry]: ...
 
@@ -115,6 +121,71 @@ class DeviceManager(Protocol):
         ...
 
 
+class CombinedDeviceManager:
+    """Junta os gerenciadores de cada plataforma e encaminha cada aparelho para o seu.
+
+    Se só um deles falhar (ex.: falta o componente da Apple), os aparelhos do outro continuam
+    funcionando e os do que falhou ficam como estavam na última busca, para não piscar na tela.
+    Se todos falharem, o erro sobe, como num gerenciador sozinho.
+    """
+
+    def __init__(self, managers: list[DeviceManager]) -> None:
+        self._managers = managers
+        self._last: list[list[DeviceInfo]] = [[] for _ in managers]
+        self._errors: list[Exception | None] = [None] * len(managers)
+        # Nunca esquece um aparelho já visto: o explorador do backup abre mesmo com ele desconectado.
+        self._owner: dict[str, DeviceManager] = {}
+
+    def list_devices(self) -> list[DeviceInfo]:
+        def poll(i: int) -> None:
+            try:
+                self._last[i], error = self._managers[i].list_devices(), None
+            except Exception as exc:  # noqa: BLE001 - a falha de uma plataforma não derruba a outra
+                error = exc
+            if type(error) is not type(self._errors[i]):  # só na mudança: a busca se repete a cada 2,5 s
+                log.info("%s: %s", type(self._managers[i]).__name__, error or "respondendo de novo")
+            self._errors[i] = error
+
+        # Em paralelo: sem o serviço da Apple, o Windows leva 2 s para recusar a conexão.
+        # shortcut: espera a busca mais lenta; dar um prazo a cada uma se um aparelho travado atrasar os outros.
+        threads = [threading.Thread(target=poll, args=(i,), name="ponte-busca", daemon=True)
+                   for i in range(len(self._managers))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        if self._errors and all(self._errors):
+            raise self._errors[0]
+        for manager, devices in zip(self._managers, self._last):
+            self._owner.update((d.udid, manager) for d in devices)
+        return [d for devices in self._last for d in devices]
+
+    def _of(self, udid: str) -> DeviceManager:
+        try:
+            return self._owner[udid]
+        except KeyError:
+            raise DeviceDisconnectedError("O aparelho não está conectado.") from None
+
+    def open_media(self, udid: str) -> DeviceSession:
+        return self._of(udid).open_media(udid)
+
+    def open_app(self, udid: str, bundle_id: str, name: str | None = None) -> DeviceSession:
+        return self._of(udid).open_app(udid, bundle_id, name)
+
+    def list_shared_apps(self, udid: str) -> list[AppInfo]:
+        return self._of(udid).list_shared_apps(udid)
+
+    def device_status(self, udid: str) -> DeviceStatus:
+        return self._of(udid).device_status(udid)
+
+    def app_names(self, udid: str) -> dict[str, str]:
+        return self._of(udid).app_names(udid)
+
+    def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
+                         cancel: object) -> Path:
+        return self._of(udid).backup_files_app(udid, base_dir, progress, cancel)
+
+
 def get_manager(demo: bool = False) -> DeviceManager:
     """Retorna o gerenciador real ou o de demonstração."""
     if demo:
@@ -123,4 +194,4 @@ def get_manager(demo: bool = False) -> DeviceManager:
         return create_demo_manager()
     from ponte.core.backend_ios import IOSDeviceManager
 
-    return IOSDeviceManager()
+    return CombinedDeviceManager([IOSDeviceManager()])

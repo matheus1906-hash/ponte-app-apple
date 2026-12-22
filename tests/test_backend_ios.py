@@ -181,7 +181,7 @@ def test_list_devices_dedups_and_prefers_usb(fake_pmd3):
     devices = manager.list_devices()
     assert len(devices) == 1
     d = devices[0]
-    assert (d.name, d.ios_version, d.connection.value, d.trusted) == ("iPhone do Teste", "18.1", "USB", True)
+    assert (d.name, d.os_version, d.connection.value, d.trusted) == ("iPhone do Teste", "18.1", "USB", True)
 
 
 def test_untrusted_device_is_listed_and_open_raises(fake_pmd3):

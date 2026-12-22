@@ -24,7 +24,8 @@ def main(out_dir: str = "docs/img") -> int:
 
     from ponte.core.backend_mock import FolderDeviceManager, create_demo_manager
     from ponte.gui import main_window
-    from ponte.gui.main_window import DCIM, EXPLORER, FILES_APP, MainWindow
+    from ponte.gui.main_window import MainWindow
+    from ponte.gui.places import DCIM, EXPLORER, FILES_APP
     from ponte.gui.theme import apply_theme
     from ponte.gui.wifi_dialog import WifiDialog
 

@@ -16,12 +16,21 @@ class DeviceInfo:
     udid: str
     name: str
     model: str = ""
-    ios_version: str = ""
+    os_version: str = ""
     connection: Connection = Connection.USB
     trusted: bool = True
+    platform: str = "ios"  # "ios" | "android"
+
+    @property
+    def os_label(self) -> str:
+        """Ex.: "iOS 18.2" ou "Android 15"; vazio se o aparelho não informar."""
+        system = "Android" if self.platform == "android" else "iOS"
+        return f"{system} {self.os_version}" if self.os_version else ""
 
     @property
     def kind(self) -> str:
+        if self.platform == "android":
+            return "Android"
         m = self.model.lower()
         if m.startswith("ipad"):
             return "iPad"

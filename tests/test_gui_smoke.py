@@ -51,7 +51,7 @@ def make_window(tmp_path, manager=None):
 def test_browse_download_upload_filters(app, tmp_path):
     from PySide6.QtCore import QItemSelectionModel
 
-    from ponte.gui.main_window import DCIM, GALLERY
+    from ponte.gui.places import DCIM, GALLERY
 
     win, _ = make_window(tmp_path)
     # abre na Galeria: todas as pastas do DCIM juntas, mais recente primeiro
@@ -123,7 +123,7 @@ def win_entry_role():
 
 def test_files_app_via_backup(app, tmp_path, monkeypatch):
     from ponte.gui import main_window
-    from ponte.gui.main_window import FILES_APP
+    from ponte.gui.places import FILES_APP
 
     monkeypatch.setattr(main_window.FilesAppDialog, "exec", lambda self: 1)
     win, manager = make_window(tmp_path)
@@ -239,7 +239,7 @@ def test_apple_service_hiccup_does_not_replace_screen(app, tmp_path):
 
 def test_full_explorer_and_media_root(app, tmp_path, monkeypatch):
     from ponte.gui import main_window
-    from ponte.gui.main_window import EXPLORER, MEDIA_ROOT
+    from ponte.gui.places import EXPLORER, MEDIA_ROOT
 
     monkeypatch.setattr(main_window.FilesAppDialog, "exec", lambda self: 1)
     win, manager = make_window(tmp_path)
@@ -399,7 +399,7 @@ def test_send_from_files_app_goes_to_an_app_folder(app, tmp_path, monkeypatch):
     """Em "No meu iPhone" o envio pelo cabo vai para a pasta de um app, que o app Arquivos mostra."""
     from PySide6.QtWidgets import QInputDialog
 
-    from ponte.gui.main_window import FILES_APP
+    from ponte.gui.places import FILES_APP
 
     win, manager = make_window(tmp_path)
     assert wait_until(app, lambda: win.session is not None and win.model.rowCount() == 23)
@@ -419,3 +419,47 @@ def test_send_from_files_app_goes_to_an_app_folder(app, tmp_path, monkeypatch):
     assert wait_until(app, lambda: target.exists(path) and win.active_job is None, 20)
     assert b"".join(target.read_chunks(path)) == b"%PDF-1.7" and not win._retired
     win.close()
+
+
+def test_navigation_stops_at_session_root(app, tmp_path):
+    """No Android a raiz visível é o armazenamento interno, não "/": nada acima dela pode ser aberto."""
+    from ponte.core.backend_mock import FolderDeviceManager
+    from ponte.core.models import DeviceInfo
+    from ponte.gui.places import MEDIA_ROOT
+    from ponte.gui.widgets import Breadcrumb
+
+    root = "/storage/emulated/0"
+    (tmp_path / "dev" / "media" / root[1:] / "Download" / "Notas").mkdir(parents=True)
+    info = DeviceInfo("ANDROID-1", "Android Teste", "Pixel 9", "16", platform="android")
+    manager = FolderDeviceManager({info.udid: (info, tmp_path / "dev")})
+    open_media = manager.open_media
+
+    def open_at_root(udid):
+        session = open_media(udid)
+        session.root_path, session.media_roots = root, (f"{root}/DCIM",)
+        return session
+
+    manager.open_media = open_at_root
+    win, _ = make_window(tmp_path, manager)
+    assert wait_until(app, lambda: win.session is not None)
+    win.open_place(MEDIA_ROOT)
+    assert wait_until(app, lambda: win.place == MEDIA_ROOT and win.cwd == root and win.model.rowCount() == 1)
+    assert not win.btn_up.isEnabled()
+    win.go_up()
+    assert win.cwd == root
+    win.navigate(f"{root}/Download/Notas")
+    win.go_up()
+    assert win.cwd == f"{root}/Download" and win.btn_up.isEnabled()
+    win.navigate(f"{root}/apagada")  # pasta que sumiu: volta para a de cima
+    assert wait_until(app, lambda: win.cwd == root and win.model.rowCount() == 1)
+    win.close()
+
+    crumb, clicked = Breadcrumb(), []
+    crumb.navigate.connect(clicked.append)
+    crumb.set_path(f"{root}/Download/Notas", "Interno", root)
+    buttons = [crumb._lay.itemAt(i).widget() for i in range(crumb._lay.count())]
+    buttons = [b for b in buttons if hasattr(b, "click")]
+    assert [b.text() for b in buttons] == ["Interno", "Download", "Notas"]
+    buttons[0].click()
+    buttons[1].click()
+    assert clicked == [root, f"{root}/Download"]

@@ -64,6 +64,10 @@ _NOT_FOUND = {"AfcFileNotFoundError", "FileNotFoundError"}
 # Ordem de prioridade: o primeiro grupo que casar vence.
 _RULES = ((_LOCKED, "locked"), (_NOT_FOUND, "missing"), (_GONE, "gone"), (_TRUST, "trust"))
 
+# DCIM: o rolo da câmera. CPLAssets: originais que o Fotos do iCloud já baixou para o aparelho
+# (ex.: fotos tiradas em outro aparelho). Os dois guardam arquivos completos.
+IOS_MEDIA_ROOTS = ("/DCIM", "/PhotoData/CPLAssets")
+
 MSG_TRUST = "Desbloqueie o aparelho e toque em “Confiar” para liberar este computador."
 MSG_LOCKED = "O aparelho está bloqueado. Desbloqueie a tela para continuar."
 MSG_GONE = "O aparelho foi desconectado. Verifique o cabo e conecte de novo."
@@ -219,6 +223,9 @@ def _values(lockdown: Any) -> dict[str, Any]:
 # Sessão AFC
 # ----------------------------------------------------------------------------
 class AfcSession:
+    root_path = "/"
+    media_roots = IOS_MEDIA_ROOTS
+
     def __init__(self, info: DeviceInfo, afc: Any, root_label: str, home_path: str = "/") -> None:
         self.info = info
         self.root_label = root_label
@@ -431,7 +438,7 @@ class IOSDeviceManager:
             udid=udid,
             name=str(v.get("DeviceName") or "iPhone"),
             model=str(v.get("ProductType") or ""),
-            ios_version=str(v.get("ProductVersion") or ""),
+            os_version=str(v.get("ProductVersion") or ""),
             connection=connection,
             trusted=True,
         )
