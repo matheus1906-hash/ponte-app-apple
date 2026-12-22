@@ -34,6 +34,34 @@ MEDIA_EXTENSIONS = {
 }
 
 
+def iter_media(session: DeviceSession, root: str, strict: bool = False) -> Iterator[FileEntry]:
+    """Fotos e vídeos de `root` e subpastas, sem os ocultos.
+
+    strict: uma subpasta proibida vira erro, para a importação não parecer completa sem estar.
+    """
+    stack = [root]
+    while stack:
+        folder = stack.pop()
+        try:
+            children = list(session.iter_listdir(folder))
+        except RemoteFileNotFoundError:
+            continue
+        except PermissionDeniedError:
+            if strict and folder != root:
+                raise
+            log.warning("Sem permissão para ler %s", folder)
+            continue
+        if any(e.name == ".nomedia" for e in children):
+            continue  # é como o Android marca pastas que não devem aparecer na galeria
+        for e in children:
+            if e.name.startswith("."):
+                continue  # .MISC, .thumbnails e arquivos internos
+            if e.is_dir:
+                stack.append(e.path)
+            elif e.extension in MEDIA_EXTENSIONS:
+                yield e
+
+
 class GallerySession:
     """Expõe todas as fotos e vídeos guardados no aparelho como uma única pasta "/"."""
 
@@ -51,21 +79,9 @@ class GallerySession:
         self.counts = {}
         for root in self.media_roots:
             found = 0
-            stack = [root]
-            while stack:
-                folder = stack.pop()
-                try:
-                    children = list(self.media.iter_listdir(folder))
-                except (RemoteFileNotFoundError, PermissionDeniedError):
-                    continue
-                for e in children:
-                    if e.name.startswith("."):
-                        continue  # .MISC e arquivos internos
-                    if e.is_dir:
-                        stack.append(e.path)
-                    elif e.extension in MEDIA_EXTENSIONS:
-                        found += 1
-                        yield e  # o caminho real é mantido: baixar/abrir/excluir funcionam direto
+            for e in iter_media(self.media, root):
+                found += 1
+                yield e  # o caminho real é mantido: baixar/abrir/excluir funcionam direto
             self.counts[root] = found
         log.info("Galeria: %s", ", ".join(f"{k} = {v}" for k, v in self.counts.items()))
 

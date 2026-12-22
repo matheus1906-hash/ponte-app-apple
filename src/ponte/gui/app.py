@@ -157,7 +157,8 @@ def run(argv: list[str] | None = None) -> int:
     logging.getLogger("ponte").info("Ponte %s iniciando (%s %s, Python %s)", __version__, platform.system(),
                                     platform.release(), platform.python_version())
     apply_theme(app)
-    window = MainWindow(lambda: get_manager(demo=args.demo), demo=args.demo)
+    # android=False até as telas do Android existirem (docs/PLANO-ANDROID.md, PR 3)
+    window = MainWindow(lambda: get_manager(demo=args.demo, android=False), demo=args.demo)
     window.show()
     code = app.exec()
     logging.getLogger("ponte").info("Ponte encerrado normalmente (código %s)", code)

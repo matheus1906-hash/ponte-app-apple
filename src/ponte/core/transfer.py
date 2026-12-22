@@ -445,8 +445,13 @@ class TransferEngine:
                 raise VerificationError(
                     f"Tamanho divergente em {item.name}: esperado {item.size}, recebido {written}."
                 )
-            if hasher and _hash_local(tmp, self.chunk_size) != hasher.hexdigest():
-                raise VerificationError(f"Falha na verificação SHA-256 de {item.name}.")
+            if hasher:
+                # O Android calcula o hash no próprio aparelho, o que pega também um erro no caminho até aqui.
+                # O iPhone não oferece isso: nele, a conferência cobre só a gravação no disco.
+                remote_hash = getattr(self.session, "sha256", None)
+                expected = {hasher.hexdigest(), remote_hash(item.source) if remote_hash else hasher.hexdigest()}
+                if expected != {_hash_local(tmp, self.chunk_size)}:
+                    raise VerificationError(f"Falha na verificação SHA-256 de {item.name}.")
             os.replace(tmp, dest)
         except BaseException:
             _silent_unlink(tmp)

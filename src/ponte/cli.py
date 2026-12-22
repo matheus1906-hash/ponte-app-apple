@@ -6,6 +6,7 @@ Exemplos:
     ponte pull /DCIM ~/Imagens/iPhone --verify hash
     ponte push relatorio.pdf /Documents --app com.exemplo.app
     ponte apps
+    ponte pull /sdcard/Download ~/Android      (caminhos do Android)
 Use `--demo` antes do subcomando para testar sem aparelho.
 """
 
@@ -33,7 +34,8 @@ from ponte.core.transfer import (
 def _pick_device(manager: DeviceManager, udid: str | None) -> str:
     devices = manager.list_devices()
     if not devices:
-        raise DeviceError("Nenhum iPhone/iPad conectado. Conecte o cabo e desbloqueie o aparelho.")
+        raise DeviceError(" ".join(["Nenhum aparelho conectado. Conecte o cabo e desbloqueie o aparelho.",
+                                    *getattr(manager, "problems", ())]))
     if udid:
         match = [d for d in devices if d.udid.startswith(udid)]
         if not match:
@@ -88,9 +90,11 @@ def cmd_devices(manager: DeviceManager, args: argparse.Namespace) -> int:
     devices = manager.list_devices()
     if not devices:
         print("Nenhum aparelho conectado.")
+        for problem in getattr(manager, "problems", ()):
+            print(problem, file=sys.stderr)
         return 1
     for d in devices:
-        status = "" if d.trusted else "  [toque em Confiar no aparelho]"
+        status = "" if d.trusted else f"  [toque em {'Permitir' if d.platform == 'android' else 'Confiar'} no aparelho]"
         print(f"{d.udid}  {d.name}  {d.model}  {d.os_label}  {d.connection.value}{status}")
     return 0
 
@@ -98,7 +102,7 @@ def cmd_devices(manager: DeviceManager, args: argparse.Namespace) -> int:
 def cmd_apps(manager: DeviceManager, args: argparse.Namespace) -> int:
     apps = manager.list_shared_apps(_pick_device(manager, args.udid))
     if not apps:
-        print("Nenhum app com compartilhamento de arquivos.")
+        print("Nenhum app com pasta de arquivos acessível.")
     for a in apps:
         print(f"{a.bundle_id:<45} {a.name}")
     return 0
@@ -157,15 +161,16 @@ def cmd_push(manager: DeviceManager, args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="ponte", description="Arquivos entre iPhone/iPad e o computador.")
+    p = argparse.ArgumentParser(prog="ponte",
+                                description="Arquivos entre o celular (iPhone, iPad ou Android) e o computador.")
     p.add_argument("--version", action="version", version=f"Ponte {__version__}")
     p.add_argument("--demo", action="store_true", help="usa aparelhos simulados")
     sub = p.add_subparsers(dest="command", required=True)
 
     def common(sp: argparse.ArgumentParser, app: bool = True) -> None:
-        sp.add_argument("--udid", help="aparelho (prefixo do UDID) quando houver mais de um")
+        sp.add_argument("--udid", help="aparelho (começo do identificador) quando houver mais de um")
         if app:
-            sp.add_argument("--app", help="bundle id de um app com compartilhamento de arquivos")
+            sp.add_argument("--app", help="identificador de um app com pasta de arquivos (veja: ponte apps)")
 
     def transfer_opts(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--conflict", choices=[c.value for c in ConflictPolicy], default="rename")
@@ -173,7 +178,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-q", "--quiet", action="store_true")
 
     common(sub.add_parser("devices", help="lista aparelhos"), app=False)
-    common(sub.add_parser("apps", help="lista apps com compartilhamento de arquivos"), app=False)
+    common(sub.add_parser("apps", help="lista apps com pasta de arquivos"), app=False)
     ls = sub.add_parser("ls", help="lista uma pasta do aparelho")
     ls.add_argument("path", nargs="?")
     common(ls)
