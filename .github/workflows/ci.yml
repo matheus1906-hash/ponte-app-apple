@@ -9,19 +9,20 @@ on:
 
 jobs:
   testes:
-    name: Testes (${{ matrix.os }})
+    name: Testes (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest]
+        python: ["3.10", "3.12"]  # a mínima do pyproject e a usada no instalador
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
       - name: Bibliotecas do Qt (Linux)
         if: runner.os == 'Linux'

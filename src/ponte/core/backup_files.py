@@ -20,6 +20,7 @@ Backups criptografados são lidos com a senha do backup (biblioteca
 
 from __future__ import annotations
 
+import io
 import logging
 import plistlib
 import shutil
@@ -343,15 +344,10 @@ class BackupFilesSession:
         if not data.is_file():
             if self._entries[path].size != 0:
                 raise RemoteFileNotFoundError("O arquivo não veio no backup (talvez esteja só no iCloud).")
-            data = self._empty()
+            yield io.BytesIO()  # arquivo vazio: o backup não guarda conteúdo
+            return
         with open(data, "rb") as fh:
             yield fh
-
-    def _empty(self) -> Path:
-        p = Path(tempfile.gettempdir()) / "ponte-vazio.bin"
-        if not p.exists():
-            p.write_bytes(b"")
-        return p
 
     def read_chunks(self, path: str, chunk_size: int = DEFAULT_CHUNK) -> Iterator[bytes]:
         with self._open(path) as fh:

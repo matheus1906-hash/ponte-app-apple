@@ -7,6 +7,7 @@ import struct
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -236,6 +237,44 @@ def test_wifi_locks_to_first_device(server):
     server.allow_new_client()
     with req(url) as r:
         assert r.status == 200
+
+
+def test_wifi_simultaneous_uploads_keep_both_files(server, tmp_path, monkeypatch):
+    """Dois envios com o mesmo nome ao mesmo tempo: nenhum pode sobrescrever o outro."""
+    import ponte.core.wifi_share as ws
+
+    original = ws.unique_local_path
+
+    def slow(path):  # aumenta a janela entre escolher o nome e gravar
+        found = original(path)
+        time.sleep(0.2)
+        return found
+
+    monkeypatch.setattr(ws, "unique_local_path", slow)
+    url = server.url("127.0.0.1") + "upload?name=foto.jpg"
+    bodies = [b"primeira", b"segunda", b"terceira"]
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda b: req(url, "PUT", b).read(), bodies))
+    assert sorted(p.read_bytes() for p in (tmp_path / "inbox").iterdir()) == sorted(bodies)
+
+
+def test_wifi_admits_only_one_of_two_simultaneous_devices(tmp_path):
+    class SlowRead(ShareServer):
+        """Pausa logo depois de ler client_ip, para as duas threads chegarem juntas."""
+
+        @property
+        def client_ip(self):
+            value = self.__dict__.get("ip")
+            time.sleep(0.1)
+            return value
+
+        @client_ip.setter
+        def client_ip(self, value):
+            self.__dict__["ip"] = value
+
+    srv = SlowRead(tmp_path)
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(srv.admit, ["10.0.0.1", "10.0.0.2"])) == [False, True]
 
 
 def test_wifi_keeps_token_when_restarted(tmp_path):

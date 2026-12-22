@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ponte.core.backend import DeviceDisconnectedError
+from ponte.core.backend import DeviceDisconnectedError, DeviceError
 from ponte.core.backend_mock import FolderSession
 from ponte.core.transfer import (
     TEMP_PREFIX,
@@ -179,6 +179,28 @@ def test_upload_conflict_rename_and_overwrite(session, device_root, tmp_path):
     engine = TransferEngine(session, policy=ConflictPolicy.OVERWRITE)
     engine.run(engine.plan_upload([f], "/DCIM/100APPLE"))
     assert (device_root / "DCIM/100APPLE/IMG_0001.JPG").read_bytes() == b"novo conteudo"
+
+
+@pytest.mark.parametrize("falha_de_vez", [False, True])
+def test_overwrite_never_loses_the_old_file(device_root, tmp_path, falha_de_vez):
+    """Aparelho que não renomeia por cima: o arquivo antigo só some depois que o novo está no lugar."""
+
+    class NoClobber(FolderSession):
+        def rename(self, src, dst):
+            if self.exists(dst) or (falha_de_vez and src.endswith(".part")):
+                raise DeviceError("não foi possível renomear")
+            super().rename(src, dst)
+
+    f = tmp_path / "IMG_0001.JPG"
+    f.write_bytes(b"novo conteudo")
+    folder = device_root / "DCIM/100APPLE"
+    names = sorted(p.name for p in folder.iterdir())
+    old = (folder / f.name).read_bytes()
+    engine = TransferEngine(NoClobber(INFO, device_root), policy=ConflictPolicy.OVERWRITE)
+    result = engine.run(engine.plan_upload([f], "/DCIM/100APPLE"))
+    assert bool(result.failed) is falha_de_vez
+    assert (folder / f.name).read_bytes() == (old if falha_de_vez else b"novo conteudo")
+    assert sorted(p.name for p in folder.iterdir()) == names  # sem .part nem .ponte-old
 
 
 def test_upload_disconnect_cleans_remote_temp(device_root, tmp_path):

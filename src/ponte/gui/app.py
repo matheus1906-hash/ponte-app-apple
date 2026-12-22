@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from ponte import __app_name__, __version__
@@ -19,7 +20,7 @@ def _setup_logging(debug: bool) -> None:
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stderr)] if sys.stderr else []
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
-        handlers.append(logging.FileHandler(log_dir / "ponte.log", encoding="utf-8"))
+        handlers.append(RotatingFileHandler(log_dir / "ponte.log", maxBytes=MAX_LOG, backupCount=2, encoding="utf-8"))
     except OSError:
         pass
     logging.basicConfig(level=logging.DEBUG if debug else logging.INFO,
@@ -29,6 +30,7 @@ def _setup_logging(debug: bool) -> None:
 
 
 LOG_FILE: Path | None = None
+MAX_LOG = 2_000_000  # bytes
 
 
 _fault_file = None
@@ -51,7 +53,10 @@ def _install_diagnostics(app) -> None:
     if LOG_FILE is None:
         return
     try:
-        _fault_file = open(LOG_FILE.with_name("ponte-falhas.log"), "a", encoding="utf-8")  # noqa: SIM115
+        fault_path = LOG_FILE.with_name("ponte-falhas.log")
+        # o faulthandler escreve direto no arquivo, sem rotação: recomeça ao abrir se passou do limite
+        mode = "w" if fault_path.exists() and fault_path.stat().st_size > MAX_LOG else "a"
+        _fault_file = open(fault_path, mode, encoding="utf-8")  # noqa: SIM115
         _fault_file.write(f"\n=== Ponte {__version__} iniciado {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n")
         _fault_file.flush()
         faulthandler.enable(_fault_file, all_threads=True)

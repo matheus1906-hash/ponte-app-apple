@@ -28,6 +28,8 @@ class _Job(QRunnable):
 
     def run(self) -> None:  # executa na thread do pool
         runner, tid = self._runner, self._id
+        if runner._queued.pop(tid, None) is None:
+            return  # cancelada por clear_pending() antes de começar
 
         def emit(signal, *args) -> None:
             # A janela pode ter sido fechada enquanto a tarefa rodava: o objeto
@@ -58,6 +60,8 @@ class TaskRunner(QObject):
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(max_threads)
         self._callbacks: dict[int, tuple[Callable | None, Callable | None, Callable | None]] = {}
+        # Tarefas que ainda não começaram. dict.pop é atômico: ou a tarefa começa, ou é cancelada.
+        self._queued: dict[int, bool] = {}
         self._ids = itertools.count(1)
         self.result_signal.connect(self._on_result, Qt.ConnectionType.QueuedConnection)
         self.progress_signal.connect(self._on_progress, Qt.ConnectionType.QueuedConnection)
@@ -73,6 +77,7 @@ class TaskRunner(QObject):
         """Executa `fn` no pool. Se `on_progress` for dado, `fn` recebe uma função `report(payload)`."""
         tid = next(self._ids)
         self._callbacks[tid] = (on_done, on_error, on_progress)
+        self._queued[tid] = True
         self.pool.start(_Job(self, tid, fn, on_progress is not None), priority)
         return tid
 
@@ -82,6 +87,9 @@ class TaskRunner(QObject):
 
     def clear_pending(self) -> None:
         self.pool.clear()
+        for tid in list(self._queued):
+            if self._queued.pop(tid, None):
+                self._callbacks.pop(tid, None)
 
     def busy(self) -> bool:
         return self.pool.activeThreadCount() > 0
