@@ -2,7 +2,7 @@ name: Publicar versão
 
 # Dispara com: um commit no main com "[release]" na mensagem, uma tag vX.Y.Z ou manualmente.
 # Gera:
-#   - Ponte-Setup-X.Y.Z.exe (instalador do Windows, com runtime e componente da Apple)
+#   - Ponte-Setup-X.Y.Z.exe (instalador do Windows, com runtime e os componentes da Apple e do Android)
 #   - ponte-linux-x86_64.tar.gz (qualquer distro x86_64 com glibc >= 2.35)
 #   - capturas de tela atualizadas em docs/img
 # e publica tudo como uma Release do GitHub.
@@ -88,7 +88,7 @@ jobs:
           cp packaging/linux/install.sh packaging/ponte.png "$pkg/"
           cat > "$pkg/LEIA-ME.txt" <<'TXT'
           Ponte para Linux (x86_64, glibc >= 2.35)
-          Instalar:   ./install.sh          (instala usbmuxd, bibliotecas e cria o atalho)
+          Instalar:   ./install.sh          (instala usbmuxd, adb, bibliotecas e cria o atalho)
           Remover:    ./install.sh --uninstall
           Sem instalar: ./Ponte/Ponte
           TXT

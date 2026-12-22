@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/matheus1906-hash/ponte-app-apple/main/packaging/linux/install.sh | bash
 #
 # Opcoes:  --source     instala pelo codigo-fonte com pipx (qualquer arquitetura, inclusive ARM e musl)
-#          --uninstall  remove o Ponte (mantem o usbmuxd)
+#          --uninstall  remove o Ponte (mantem o usbmuxd e o adb)
 #          --no-deps    nao instala pacotes do sistema
 set -euo pipefail
 
@@ -41,42 +41,43 @@ if [ "$MODE" = "uninstall" ]; then
   say "Removendo o Ponte..."
   rm -rf "$PREFIX" "$BIN_DIR/ponte" "$APPS_DIR/ponte.desktop" "$ICON_DIR/ponte.png"
   command -v pipx >/dev/null 2>&1 && pipx uninstall ponte >/dev/null 2>&1 || true
-  say "Pronto. (O usbmuxd foi mantido.)"
+  say "Pronto. (O usbmuxd e o adb foram mantidos.)"
   exit 0
 fi
 
-# --- pacotes do sistema: usbmuxd (fala com o iPhone) + bibliotecas do Qt ------------
+# --- pacotes do sistema: usbmuxd (iPhone), adb e regras USB (Android) + bibliotecas do Qt ------------
 install_each() {  # instala um por um: um nome inexistente numa distro nao derruba os outros
   local cmd="$1"; shift
   for pkg in "$@"; do $SUDO $cmd "$pkg" >/dev/null 2>&1 || true; done
 }
 install_deps() {
-  say "Instalando usbmuxd e bibliotecas graficas (pode pedir sua senha)..."
+  say "Instalando usbmuxd, adb e bibliotecas graficas (pode pedir sua senha)..."
   if command -v apt-get >/dev/null 2>&1; then
     $SUDO apt-get update -qq || true
-    install_each "apt-get install -y -qq" usbmuxd curl tar libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 \
+    install_each "apt-get install -y -qq" usbmuxd adb android-sdk-platform-tools-common curl tar libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 \
       libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 \
       libxcb-image0 libfontconfig1 libdbus-1-3 libglib2.0-0
   elif command -v dnf >/dev/null 2>&1; then
-    install_each "dnf install -y -q" usbmuxd curl tar mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor \
+    install_each "dnf install -y -q" usbmuxd android-tools curl tar mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor \
       xcb-util-wm xcb-util-keysyms xcb-util-renderutil xcb-util-image fontconfig dbus-libs glib2
   elif command -v pacman >/dev/null 2>&1; then
-    install_each "pacman -S --needed --noconfirm" usbmuxd curl tar libglvnd libxkbcommon-x11 xcb-util-cursor \
+    install_each "pacman -S --needed --noconfirm" usbmuxd android-tools android-udev curl tar libglvnd libxkbcommon-x11 xcb-util-cursor \
       xcb-util-wm xcb-util-keysyms xcb-util-renderutil xcb-util-image fontconfig dbus glib2
   elif command -v zypper >/dev/null 2>&1; then
-    install_each "zypper --non-interactive install" usbmuxd curl tar libEGL1 libxkbcommon-x11-0 libxcb-cursor0 \
+    install_each "zypper --non-interactive install" usbmuxd android-tools curl tar libEGL1 libxkbcommon-x11-0 libxcb-cursor0 \
       libxcb-icccm4 libxcb-keysyms1 libxcb-render-util0 libxcb-image0 fontconfig libdbus-1-3 libglib-2_0-0
   elif command -v xbps-install >/dev/null 2>&1; then
-    install_each "xbps-install -y" usbmuxd curl tar libglvnd libxkbcommon-x11 xcb-util-cursor xcb-util-wm \
+    install_each "xbps-install -y" usbmuxd android-tools android-udev-rules curl tar libglvnd libxkbcommon-x11 xcb-util-cursor xcb-util-wm \
       xcb-util-keysyms xcb-util-renderutil xcb-util-image fontconfig dbus-libs glib
   elif command -v apk >/dev/null 2>&1; then
-    install_each "apk add" usbmuxd curl tar python3 py3-pip pipx
+    install_each "apk add" usbmuxd android-tools curl tar python3 py3-pip pipx
   elif command -v emerge >/dev/null 2>&1; then
-    warn "Gentoo: rode 'sudo emerge app-pda/usbmuxd' e instale as dependencias do Qt 6."
+    warn "Gentoo: rode 'sudo emerge app-pda/usbmuxd dev-util/android-tools' e instale as dependencias do Qt 6."
   else
-    warn "Gerenciador de pacotes nao reconhecido: instale 'usbmuxd' manualmente."
+    warn "Gerenciador de pacotes nao reconhecido: instale 'usbmuxd' e 'adb' manualmente."
   fi
-  command -v usbmuxd >/dev/null 2>&1 || warn "usbmuxd nao encontrado: o cabo nao vai funcionar (o Wi-Fi sim)."
+  command -v usbmuxd >/dev/null 2>&1 || warn "usbmuxd nao encontrado: o cabo nao vai funcionar com iPhone (o Wi-Fi sim)."
+  command -v adb >/dev/null 2>&1 || warn "adb nao encontrado: o cabo nao vai funcionar com Android (o Wi-Fi sim)."
   if command -v systemctl >/dev/null 2>&1; then
     $SUDO systemctl enable --now usbmuxd >/dev/null 2>&1 || true  # em varias distros ele sobe sozinho via udev
   fi
@@ -129,13 +130,13 @@ cat > "$APPS_DIR/ponte.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Ponte
-GenericName=Arquivos do iPhone
-Comment=Transfira arquivos entre iPhone/iPad e o computador
+GenericName=Arquivos do celular
+Comment=Transfira arquivos entre iPhone, iPad ou Android e o computador
 Exec=$EXEC
 Icon=ponte
 Terminal=false
 Categories=Utility;FileTransfer;
-Keywords=iPhone;iPad;iOS;fotos;arquivos;
+Keywords=iPhone;iPad;iOS;Android;fotos;arquivos;
 DESKTOP
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 

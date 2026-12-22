@@ -2,13 +2,23 @@
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
-| **Windows 10/11** | `Ponte-Setup-*.exe` | Dois cliques. O instalador também instala o runtime Visual C++ e o componente da Apple (Apple Devices). |
+| **Windows 10/11** | `Ponte-Setup-*.exe` | Dois cliques. O instalador também instala o runtime Visual C++ e os componentes da Apple (Apple Devices) e do Android (ADB, baixado do Google). |
 | **Linux** (x86_64, glibc ≥ 2.35) | `ponte-linux-x86_64.tar.gz` | Extraia e rode `./install.sh`, ou use o comando de uma linha do README. |
 | **Linux em outra arquitetura** (ARM, musl…) | — | `install.sh --source` (instala pelo código-fonte) |
 
 Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
 
 > No Windows, o SmartScreen pode mostrar "Editor desconhecido", porque o instalador ainda não tem assinatura digital. Clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+## Novidades da 2.0.0
+
+- **Android pelo cabo** (Android 8 ou mais novo): galeria por data, baixar, enviar, renomear, excluir e importar só as fotos novas. Inclui armazenamento interno, cartão SD e pastas de apps, como a do WhatsApp.
+- **iPhone e Android juntos:** os dois podem ficar conectados ao mesmo tempo, cada um com seus locais.
+- **Tela inicial com um guia para cada aparelho.** No Android, ela ensina a ligar a depuração USB. Quem não quiser ligá-la pode usar o Wi‑Fi.
+- **Só usa Android?** O Ponte não exige mais o componente da Apple.
+- **Troca de aparelho mais segura:** os arquivos do aparelho anterior saem da tela na hora.
+- **Galeria e importação** pulam pastas marcadas com `.nomedia`, e uma pasta que some no meio da importação não a interrompe mais.
+- **Wi‑Fi:** em instalações novas, os arquivos vão para "Recebidos do celular". Quem já tem "Recebidos do iPhone" continua usando essa pasta.
 
 ## Novidades da 1.5.5
 

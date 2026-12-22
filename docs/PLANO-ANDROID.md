@@ -1,6 +1,6 @@
 # Plano: Ponte 2.0, iPhone e Android
 
-Situação em 22/12/2026: PRs 1 e 2 mesclados; PR 3 implementado em `feat/interface-android`. Base: `main` em `c8b58e8`.
+Situação em 22/12/2026: PRs 1 a 3 mesclados; PR 4 implementado em `feat/distribuicao-2.0`. Base: `main` em `c8b58e8`.
 
 ## Resultado esperado
 
@@ -106,7 +106,7 @@ Cuidados obrigatórios, cada um com teste:
 
 ### PR 4: distribuição e versão 2.0.0
 
-- **Windows:** `release.yml` e `GERAR_PONTE_EXE.bat` baixam o platform-tools oficial do Google em versão fixa, conferem o SHA-256 e incluem `adb.exe`, as duas DLLs e o `NOTICE.txt`. O instalador encerra só o `adb` da pasta do Ponte antes de atualizar ou remover.
+- **Windows:** o instalador não inclui o `adb.exe`. O script `packaging/setup_android.ps1` baixa o platform-tools do Google em versão fixa, confere o SHA-256 e instala em `%LOCALAPPDATA%\Ponte\adb`. A tela inicial oferece o mesmo script quando o componente falta. Só o `adb` dessa pasta é encerrado ao atualizar ou remover.
 - **Linux:** `install.sh` instala o pacote `adb`/`android-tools` e as regras USB de cada distribuição.
 - README, `docs/RELEASE.md`, descrição do instalador e atalho do Linux.
 - Link para o driver USB do fabricante quando o Windows não reconhecer o celular.
@@ -132,7 +132,7 @@ Tudo dentro de uma pasta de teste criada pelo Ponte, sem tocar nos seus arquivos
 | Ativar a depuração USB assusta ou é bloqueado (app de banco, celular de empresa) | Guia claro, e Wi‑Fi sempre oferecido como alternativa |
 | Marcas que exigem driver no Windows | Link do fabricante; o emulador não detecta esse problema, só aparelhos reais |
 | `Android/data` bloqueado em versões novas: as fontes divergem | Testar no aparelho e esconder quando não houver acesso |
-| Licença do `adb.exe`: os termos do SDK (3.4) proíbem redistribuir, mas a cláusula 3.5 cede à licença dos componentes abertos, e o código do `adb` é Apache 2.0 | O scrcpy empacota o mesmo binário. Se o autor do projeto preferir não assumir isso, o instalador baixa direto do Google, como já faz com o componente da Apple |
+| Licença do `adb.exe`: os termos do SDK (3.4) proíbem redistribuir, mas a cláusula 3.5 cede à licença dos componentes abertos, e o código do `adb` é Apache 2.0 | **Decidido:** não redistribuir. O instalador baixa direto do Google, como já faz com o componente da Apple |
 | Regressão para quem usa iPhone | PR 1 separado, sem mudança visível, e um teste com iPhone real antes da 2.0 |
 
 ## Fontes
