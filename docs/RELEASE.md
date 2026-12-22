@@ -10,6 +10,18 @@ Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
 
 > No Windows, o SmartScreen pode mostrar "Editor desconhecido", porque o instalador ainda não tem assinatura digital. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 
+## Novidades da 1.5.5
+
+- **Cópia do app Arquivos:** o backup completo não para mais depois de 2 minutos e pode ser cancelado a qualquer momento.
+- **Seus arquivos mais protegidos:**
+  - "Apagar cópias" remove só as cópias do iPhone, nunca outros arquivos da mesma pasta;
+  - ao substituir um arquivo no iPhone, o antigo só some depois que o novo está no lugar;
+  - dois envios pelo Wi‑Fi com o mesmo nome não se sobrescrevem mais.
+- **Wi‑Fi:** quando um envio falha, a janela avisa em vez de ficar parada em "Recebendo…".
+- **Reconexão:** a lista de apps e a contagem de fotos são atualizadas quando o iPhone volta.
+- **Linux:** o instalador não recusa mais sistemas compatíveis por engano.
+- Menos uso de memória ao rolar a galeria, e arquivos de log com tamanho limitado.
+
 ## Novidades da 1.5.4
 
 - Wi‑Fi: o campo do endereço mostra o começo do link.
