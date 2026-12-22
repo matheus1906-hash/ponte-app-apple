@@ -81,18 +81,11 @@ class TaskRunner(QObject):
         self.pool.start(_Job(self, tid, fn, on_progress is not None), priority)
         return tid
 
-    def forget(self, tid: int) -> None:
-        """Ignora o resultado de uma tarefa (ex.: o usuário já navegou para outra pasta)."""
-        self._callbacks.pop(tid, None)
-
     def clear_pending(self) -> None:
         self.pool.clear()
         for tid in list(self._queued):
             if self._queued.pop(tid, None):
                 self._callbacks.pop(tid, None)
-
-    def busy(self) -> bool:
-        return self.pool.activeThreadCount() > 0
 
     def wait(self, msecs: int = 3000) -> bool:
         return self.pool.waitForDone(msecs)

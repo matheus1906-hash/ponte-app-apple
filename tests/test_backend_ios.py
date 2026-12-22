@@ -353,3 +353,25 @@ def test_stalled_async_backup_can_be_cancelled(fake_pmd3, monkeypatch, tmp_path)
     with pytest.raises(OperationCancelled):
         manager.backup_files_app("UDID-1", tmp_path, lambda p: None, cancel)
     assert time.monotonic() - start < 5
+
+
+def test_call_past_its_limit_does_not_stay_alive():
+    """Um aparelho que não responde: a chamada desiste e não fica rodando em segundo plano."""
+    import asyncio
+    import concurrent.futures
+    import threading
+
+    from ponte.core.backend_ios import _AsyncRunner
+
+    cancelled = threading.Event()
+
+    async def hang():
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    with pytest.raises(concurrent.futures.TimeoutError):
+        _AsyncRunner.get().run(hang(), timeout=0.2)
+    assert cancelled.wait(5)

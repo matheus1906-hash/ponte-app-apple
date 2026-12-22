@@ -16,16 +16,10 @@ from datetime import datetime
 from pathlib import Path
 
 from ponte.core.backend import DeviceSession, PermissionDeniedError, RemoteFileNotFoundError
+from ponte.core.gallery import MEDIA_EXTENSIONS, MONTHS
 from ponte.core.models import FileEntry
 from ponte.core.paths import safe_local_join, safe_local_name
 from ponte.core.transfer import CancelToken, Direction, TransferItem, TransferResult
-
-MONTHS = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho",
-          "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
-MEDIA_EXTENSIONS = {
-    "jpg", "jpeg", "heic", "heif", "png", "gif", "dng", "tif", "tiff", "webp", "avif",
-    "mov", "mp4", "m4v", "hevc", "3gp",
-}
 
 
 @dataclass

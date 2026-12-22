@@ -101,6 +101,15 @@ def last_backup_time(snapshot: Path) -> float | None:
         return None
 
 
+def list_snapshots(base: Path) -> list[Path]:
+    """Cópias dentro de `base`, inclusive as interrompidas (que ainda não têm Manifest.db)."""
+    try:
+        return [d for d in Path(base).iterdir()
+                if any((d / name).is_file() for name in ("Manifest.db", "Info.plist"))]
+    except OSError:
+        return []
+
+
 def snapshot_size(snapshot: Path) -> int:
     total = 0
     for p in Path(snapshot).rglob("*"):

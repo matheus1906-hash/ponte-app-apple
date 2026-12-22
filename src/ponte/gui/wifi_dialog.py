@@ -299,6 +299,9 @@ class WifiDialog(QDialog):
             self.progress.hide()
             self.progress_label.setText(f"Sem espaço no PC para {data['name']} ({format_size(data['size'])}; "
                                         f"livres: {format_size(data['free'])}). Libere espaço ou troque a pasta.")
+        elif kind == "failed":
+            self.progress.hide()
+            self.progress_label.setText(f"Não foi possível receber {data['name']}. Tente enviar de novo.")
         elif kind == "sent":
             self.progress_label.setText(f"O iPhone baixou {data['name']}")
 

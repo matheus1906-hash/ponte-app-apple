@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from ponte import __app_name__, __version__
+
+
+def _rotate(source: str, dest: str) -> None:
+    """Com duas janelas abertas o Windows não deixa trocar o arquivo: segue no mesmo, sem perder linhas."""
+    try:
+        os.replace(source, dest)
+    except OSError:
+        pass
 
 
 def _setup_logging(debug: bool) -> None:
@@ -20,7 +29,9 @@ def _setup_logging(debug: bool) -> None:
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stderr)] if sys.stderr else []
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
-        handlers.append(RotatingFileHandler(log_dir / "ponte.log", maxBytes=MAX_LOG, backupCount=2, encoding="utf-8"))
+        handler = RotatingFileHandler(log_dir / "ponte.log", maxBytes=MAX_LOG, backupCount=2, encoding="utf-8")
+        handler.rotator = _rotate
+        handlers.append(handler)
     except OSError:
         pass
     logging.basicConfig(level=logging.DEBUG if debug else logging.INFO,

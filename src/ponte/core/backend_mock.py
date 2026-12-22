@@ -47,7 +47,6 @@ class FolderSession:
         self.corrupt_reads = corrupt_reads
         self.latency = latency
         self.closed = False
-        self.head_reads = 0
 
     # -- utilidades -----------------------------------------------------------
     def _local(self, path: str) -> Path:
@@ -99,7 +98,6 @@ class FolderSession:
         p = self._local(path)
         if not p.is_file():
             raise RemoteFileNotFoundError(f"Arquivo não encontrado: {path}")
-        self.head_reads += 1
         with p.open("rb") as fh:
             return fh.read(size)
 
@@ -178,7 +176,6 @@ class FolderDeviceManager:
         self._devices = devices
         self._apps = apps or {}
         self.calls: dict[str, int] = {}
-        self.encrypt_backups = False
         self.backup_delay = 0.0
 
     def list_devices(self) -> list[DeviceInfo]:
@@ -210,9 +207,6 @@ class FolderDeviceManager:
 
     def app_names(self, udid: str) -> dict[str, str]:
         return {a.bundle_id: a.name for a in self._apps.get(udid, [])} | {"net.exemplo.chat": "Chat Exemplo"}
-
-    def backup_will_encrypt(self, udid: str) -> bool:
-        return self.encrypt_backups
 
     def backup_files_app(self, udid: str, base_dir: Path, progress, cancel) -> Path:
         """Simula o backup: copia a pasta files_app/ do aparelho para o formato real de backup."""

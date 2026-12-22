@@ -281,3 +281,18 @@ def test_wifi_keeps_token_when_restarted(tmp_path):
     a = ShareServer(tmp_path, ports=(0,), bind="127.0.0.1")
     b = ShareServer(tmp_path, ports=(0,), bind="127.0.0.1", token=a.token)
     assert a.token == b.token and len(a.token) >= 20
+
+
+def test_wifi_write_failure_answers_with_error(server, tmp_path, monkeypatch):
+    import ponte.core.wifi_share as ws
+
+    def disk_error(*_args):
+        raise OSError("disco com defeito")
+
+    events = []
+    server.on_event = lambda kind, data: events.append(kind)
+    monkeypatch.setattr(ws.os, "replace", disk_error)
+    with pytest.raises(urllib.error.HTTPError) as err:
+        req(server.url("127.0.0.1") + "upload?name=foto.jpg", "PUT", b"dados")
+    assert err.value.code == 500
+    assert "failed" in events and list((tmp_path / "inbox").iterdir()) == []

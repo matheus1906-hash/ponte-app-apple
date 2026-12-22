@@ -31,7 +31,6 @@ ACCENT = "#0a84ff"
 ACCENT_HOVER = "#3396ff"
 ACCENT_SOFT = "rgba(10, 132, 255, 0.16)"
 DANGER = "#ff453a"
-SUCCESS = "#30d158"
 
 FONT_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "Inter", "Cantarell", "Ubuntu", "Noto Sans", "sans-serif"]
 

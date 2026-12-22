@@ -28,3 +28,8 @@ def test_errors_are_friendly(manager, capsys, tmp_path):
     assert "Erro:" in capsys.readouterr().err
     assert main(["push", str(tmp_path / "nada.txt"), "/"], manager=manager) == 2
     assert main(["ls", "--udid", "XYZ"], manager=manager) == 2
+
+
+def test_push_parent_folder_is_a_friendly_error(manager, capsys):
+    assert main(["push", "..", "/"], manager=manager) == 2
+    assert "Erro:" in capsys.readouterr().err

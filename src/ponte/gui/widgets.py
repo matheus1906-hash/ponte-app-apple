@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from ponte import __author__, __url__, __version__
+from ponte.core.backup_files import delete_snapshot, list_snapshots, snapshot_size
 from ponte.core.convert import heic_supported
 from ponte.core.models import DeviceInfo, DeviceStatus
 from ponte.core.transfer import ConflictPolicy, TransferProgress, VerifyMode, format_eta, format_size
@@ -91,6 +92,11 @@ class AppSettings:
             except ValueError:
                 return default
 
+        try:
+            sort_index = int(s.value("sort_index", 0) or 0)
+        except (TypeError, ValueError):  # valor corrompido no registro não pode impedir o app de abrir
+            sort_index = 0
+
         return cls(
             download_dir=str(s.value("download_dir", _default_download_dir())),
             conflict=enum("conflict", ConflictPolicy, ConflictPolicy.SKIP_IDENTICAL),
@@ -101,7 +107,7 @@ class AppSettings:
             import_dir=str(s.value("import_dir", str(Path(_default_download_dir()) / "Fotos do iPhone"))),
             by_date=str(s.value("by_date", "true")).lower() == "true",
             convert_heic=str(s.value("convert_heic", "false")).lower() == "true",
-            sort_index=int(s.value("sort_index", 0) or 0),
+            sort_index=sort_index,
             group_mode=str(s.value("group_mode", "none")),
             backup_dir=str(s.value("backup_dir", _default_backup_dir())),
             keep_backup=str(s.value("keep_backup", "true")).lower() == "true",
@@ -204,18 +210,19 @@ class SettingsDialog(QDialog):
         lay.addWidget(buttons)
 
     def _wipe_backups(self) -> None:
-        import shutil
-
+        # Só as cópias: a pasta é escolhida pelo usuário e pode ter outros arquivos dele.
         base = Path(self.settings.backup_dir)
-        size = sum(f.stat().st_size for f in base.rglob("*") if f.is_file()) if base.is_dir() else 0
-        if not size:
+        copies = list_snapshots(base)
+        if not copies:
             QMessageBox.information(self, "Cópias", "Não há cópias salvas neste PC.")
             return
         answer = QMessageBox.question(self, "Apagar cópias",
-                                      f"Apagar {format_size(size)} de cópias do app Arquivos?\n"
+                                      f"Apagar {format_size(sum(map(snapshot_size, copies)))} de cópias do app "
+                                      f"Arquivos em {base}?\n"
                                       "Nada é apagado do iPhone; a próxima leitura será completa de novo.")
         if answer == QMessageBox.StandardButton.Yes:
-            shutil.rmtree(base, ignore_errors=True)
+            for copy in copies:
+                delete_snapshot(base, copy.name)
             QMessageBox.information(self, "Cópias", "Cópias apagadas.")
 
     def _pick(self) -> None:
