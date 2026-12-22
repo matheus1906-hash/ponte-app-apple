@@ -54,6 +54,7 @@ class FileEntry:
 class AppInfo:
     bundle_id: str
     name: str
+    in_files_app: bool = True  # a pasta aparece no app Arquivos, em "No meu iPhone"
 
 
 @dataclass(frozen=True, slots=True)
