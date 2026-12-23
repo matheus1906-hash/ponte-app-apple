@@ -116,8 +116,11 @@ class DeviceManager(Protocol):
     def app_names(self, udid: str) -> dict[str, str]: ...
 
     def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
-                         cancel: object) -> Path:
-        """Faz (ou atualiza) o backup local usado para ler "No meu iPhone". Retorna a pasta da cópia."""
+                         cancel: object, everything: bool = False) -> Path:
+        """Faz (ou atualiza) o backup local usado para ler "No meu iPhone". Retorna a pasta da cópia.
+
+        Guarda só o app Arquivos, a menos que `everything` ou que já exista uma cópia completa.
+        """
         ...
 
 
@@ -195,8 +198,8 @@ class CombinedDeviceManager:
         return self._of(udid).app_names(udid)
 
     def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
-                         cancel: object) -> Path:
-        return self._of(udid).backup_files_app(udid, base_dir, progress, cancel)
+                         cancel: object, everything: bool = False) -> Path:
+        return self._of(udid).backup_files_app(udid, base_dir, progress, cancel, everything)
 
 
 def get_manager(demo: bool = False) -> DeviceManager:

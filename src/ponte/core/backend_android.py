@@ -366,5 +366,5 @@ class AndroidDeviceManager:
         return {}
 
     def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
-                         cancel: object) -> Path:
+                         cancel: object, everything: bool = False) -> Path:
         raise DeviceError("O Android não precisa de cópia: os arquivos já aparecem no Armazenamento interno.")

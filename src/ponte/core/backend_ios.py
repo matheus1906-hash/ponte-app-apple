@@ -573,15 +573,32 @@ class IOSDeviceManager:
 
     # -- "No meu iPhone" via backup ----------------------------------------------
     def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
-                         cancel: Any) -> Path:
-        """Backup oficial (com.apple.mobilebackup2). Incremental quando já existe uma cópia."""
-        from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
+                         cancel: Any, everything: bool = False) -> Path:
+        """Backup oficial (com.apple.mobilebackup2). Incremental quando já existe uma cópia.
 
-        from ponte.core.backup_files import has_snapshot, snapshot_dir
+        O iPhone sempre envia tudo; sem `everything`, só o app Arquivos é gravado no disco.
+        """
+        from pymobiledevice3.services.mobilebackup2 import BackupSelectionRule, Mobilebackup2Service
+
+        from ponte.core.backup_files import (
+            LOCAL_STORAGE_DOMAIN,
+            ROOT_PREFIX,
+            delete_snapshot,
+            files_app_missing,
+            has_snapshot,
+            is_files_only,
+            set_files_only,
+            snapshot_dir,
+        )
 
         base_dir = Path(base_dir)
         base_dir.mkdir(parents=True, exist_ok=True)
         full = not has_snapshot(base_dir, udid)
+        only = not everything and (full or is_files_only(base_dir, udid))
+        if everything and is_files_only(base_dir, udid):
+            full = True  # faltam os outros arquivos: um incremental não os traria
+        if only:
+            set_files_only(base_dir, udid, True)  # antes: uma cópia interrompida não pode parecer completa
 
         def on_progress(value: Any) -> None:
             if cancel is not None:
@@ -596,12 +613,16 @@ class IOSDeviceManager:
             ld = self._lockdown(udid, autopair=True)
             service = call(Mobilebackup2Service, lockdown=ld)
             wanted = {"full": full, "backup_directory": str(base_dir), "progress_callback": on_progress}
+            if only:
+                rule = BackupSelectionRule(LOCAL_STORAGE_DOMAIN, ROOT_PREFIX, recursive=True)
+                wanted["filter_callback"] = Mobilebackup2Service.selection_filter_callback([rule])
             try:
                 params = inspect.signature(service.backup).parameters
                 kwargs = {k: v for k, v in wanted.items() if k in params}
             except (TypeError, ValueError):
                 kwargs = wanted
-            log.info("Backup %s iniciado em %s", "completo" if full else "incremental", base_dir)
+            log.info("Backup %s (%s) iniciado em %s", "completo" if full else "incremental",
+                     "só o app Arquivos" if only else "tudo", base_dir)
             result = service.backup(**kwargs)
             if inspect.isawaitable(result):
                 # um backup completo leva muito mais que os 120 s das outras chamadas
@@ -619,4 +640,10 @@ class IOSDeviceManager:
                     call(closer)
                 except Exception:  # noqa: BLE001
                     pass
+        if not only:
+            set_files_only(base_dir, udid, False)
+        elif files_app_missing(snapshot_dir(base_dir, udid)):
+            delete_snapshot(base_dir, udid)  # só tem o índice: não serve para nada
+            raise DeviceError("O Ponte não conseguiu separar os arquivos do app Arquivos neste iPhone. "
+                              "Abra o “Explorador completo”, que guarda a cópia inteira.")
         return snapshot_dir(base_dir, udid)
