@@ -4,7 +4,7 @@
 ; privadas e atalhos. Desinstala tudo o que criou (exceto o componente da Apple).
 
 #ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "2.0.1"
 #endif
 #define AppName "Ponte"
 #define AppExe "Ponte.exe"

@@ -92,7 +92,8 @@ def _run(client: AdbClient, serial: str, *args: str) -> str:
     """Executa um comando no aparelho com cada argumento escapado: um nome de arquivo nunca vira comando."""
     code, out, err = client.shell(serial, shlex.join(args))
     if code != 0:
-        raise AdbError(err.strip() or out.strip() or f"código {code}")
+        lines = (err.strip() or out.strip() or f"código {code}").splitlines()
+        raise AdbError(" ".join(lines[:2]))  # o resto é a pilha do Java, inútil para quem lê a mensagem
     return out
 
 
@@ -334,7 +335,9 @@ class AndroidDeviceManager:
     def list_shared_apps(self, udid: str) -> list[AppInfo]:
         """Apps instalados pelo usuário com pasta em Android/media ou, se o aparelho deixar, Android/data."""
         with _translated():
-            installed = set(_run(self._client, udid, "pm", "list", "packages", "-3").replace("package:", "").split())
+            # Sem --user, o pm consulta todos os usuários e falha se houver uma Pasta Segura (Samsung) ou similar.
+            out = _run(self._client, udid, "pm", "list", "packages", "-3", "--user", "0")
+            installed = set(out.replace("package:", "").split())
         session = self.open_media(udid)
         try:
             found = set()
@@ -363,5 +366,5 @@ class AndroidDeviceManager:
         return {}
 
     def backup_files_app(self, udid: str, base_dir: Path, progress: Callable[[float], None],
-                         cancel: object) -> Path:
+                         cancel: object, everything: bool = False) -> Path:
         raise DeviceError("O Android não precisa de cópia: os arquivos já aparecem no Armazenamento interno.")

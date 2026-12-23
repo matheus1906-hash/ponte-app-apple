@@ -71,6 +71,7 @@ from ponte.core.backup_files import (
     BackupPasswordError,
     delete_snapshot,
     has_snapshot,
+    is_files_only,
     snapshot_dir,
 )
 from ponte.core.convert import heic_postprocess, heic_supported
@@ -88,7 +89,7 @@ from ponte.core.transfer import (
     format_size,
 )
 from ponte.gui.file_model import ENTRY_ROLE, FileModel, FileProxy
-from ponte.gui.places import BACKUP_PLACES, FILES_APP, GALLERY, GUIDES, Place, places_for
+from ponte.gui.places import BACKUP_PLACES, EXPLORER, FILES_APP, GALLERY, GUIDES, Place, places_for
 from ponte.gui.theme import ACCENT, DANGER, MUTED, TEXT, device_icon, file_icon, line_icon
 from ponte.gui.thumbnails import ThumbnailService
 from ponte.gui.widgets import (
@@ -139,11 +140,12 @@ class TransferJob:
     importer: PhotoImporter | None = None
     postprocess: Callable[[Path], Path] | None = None
     backup_udid: str | None = None  # tarefa de cópia do app Arquivos
+    backup_all: bool = False  # guarda a cópia inteira, para o Explorador completo
 
     @property
     def count_label(self) -> str:
         if self.backup_udid:
-            return "cópia do app Arquivos"
+            return "cópia do iPhone" if self.backup_all else "cópia do app Arquivos"
         if self.importer:
             return "fotos novas"
         n = len(self.entries) if self.direction is Direction.DOWNLOAD else len(self.local_paths)
@@ -1038,7 +1040,9 @@ class MainWindow(QMainWindow):
         if self.manager is None or self.current_udid is None or self._closing:
             return
         udid = self.current_udid
-        if place.kind in BACKUP_PLACES and not has_snapshot(Path(self.settings.backup_dir), udid):
+        base = Path(self.settings.backup_dir)
+        if place.kind in BACKUP_PLACES and (
+                not has_snapshot(base, udid) or (place == EXPLORER and is_files_only(base, udid))):
             self._after_backup = place
             self.offer_files_backup()
             return
@@ -1149,7 +1153,8 @@ class MainWindow(QMainWindow):
         used = None
         if self._last_status and self._last_status.total_bytes and self._last_status.free_bytes is not None:
             used = self._last_status.total_bytes - self._last_status.free_bytes
-        if not FilesAppDialog(self.settings, used, self, updating=updating).exec():
+        everything = self._after_backup == EXPLORER
+        if not FilesAppDialog(self.settings, used, self, updating=updating, everything=everything).exec():
             return
         base = Path(self.settings.backup_dir)
         try:
@@ -1157,7 +1162,8 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             QMessageBox.warning(self, "Pasta inválida", f"Não foi possível usar {base}:\n{exc}")
             return
-        self.enqueue(TransferJob(Direction.DOWNLOAD, None, str(base), backup_udid=self.current_udid))
+        self.enqueue(TransferJob(Direction.DOWNLOAD, None, str(base), backup_udid=self.current_udid,
+                                 backup_all=everything))
 
     def _ask_backup_password(self, udid: str, wrong: bool) -> bool:
         text = ("Senha incorreta. " if wrong else "") + (
@@ -1920,20 +1926,21 @@ class MainWindow(QMainWindow):
 
     def _start_backup_job(self, job: TransferJob, cancel: CancelToken) -> None:
         manager, udid, base = self.manager, job.backup_udid, Path(job.dest)
-        self.transfer_card.start(False, "Copiando o app Arquivos do iPhone…")
+        what = "Copiando o iPhone" if job.backup_all else "Lendo o app Arquivos do iPhone"
+        self.transfer_card.start(False, f"{what}…")
         self.transfer_card.sub.setText("Mantenha o iPhone conectado e desbloqueado. "
                                        "Se ele pedir o código, digite no iPhone.")
         started = time.monotonic()
 
         def work(report):
-            return manager.backup_files_app(udid, base, lambda pct: report(pct), cancel)
+            return manager.backup_files_app(udid, base, lambda pct: report(pct), cancel, job.backup_all)
 
         def progress(pct) -> None:
             if self.active_job is not job or cancel.cancelled:
                 return
             self.transfer_card.bar.setValue(int(float(pct) * 10))
             mins = (time.monotonic() - started) / 60
-            self.transfer_card.title.setText(f"Copiando o app Arquivos do iPhone… {float(pct):.0f}%")
+            self.transfer_card.title.setText(f"{what}… {float(pct):.0f}%")
             self.transfer_card.sub.setText(f"{mins:.0f} min até agora · mantenha o iPhone conectado e desbloqueado")
 
         def done(_snapshot) -> None:

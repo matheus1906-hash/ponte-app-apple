@@ -220,9 +220,9 @@ class FolderDeviceManager:
     def app_names(self, udid: str) -> dict[str, str]:
         return {a.bundle_id: a.name for a in self._apps.get(udid, [])} | {"net.exemplo.chat": "Chat Exemplo"}
 
-    def backup_files_app(self, udid: str, base_dir: Path, progress, cancel) -> Path:
+    def backup_files_app(self, udid: str, base_dir: Path, progress, cancel, everything: bool = False) -> Path:
         """Simula o backup: copia a pasta files_app/ do aparelho para o formato real de backup."""
-        from ponte.core.backup_files import snapshot_dir, write_fake_backup
+        from ponte.core.backup_files import has_snapshot, is_files_only, set_files_only, snapshot_dir, write_fake_backup
 
         _, root = self._get(udid)
         source = root / "files_app"
@@ -236,12 +236,14 @@ class FolderDeviceManager:
                 cancel.check()
             progress(float(step))
             time.sleep(self.backup_delay)
-        write_fake_backup(snapshot_dir(base_dir, udid), files, other_domains={
+        only = not everything and (is_files_only(base_dir, udid) or not has_snapshot(base_dir, udid))
+        write_fake_backup(snapshot_dir(base_dir, udid), files, other_domains=None if only else {
             ("AppDomain-net.exemplo.chat", "Documents/Media/audio.m4a"): b"m4a" * 1000,
             ("AppDomain-net.exemplo.chat", "Documents/Media/foto.jpg"): b"\xff\xd8" + b"j" * 500,
             ("CameraRollDomain", "Media/DCIM/100APPLE/IMG_0001.JPG"): b"\xff\xd8" + b"c" * 500,
             ("KeychainDomain", "keychain-backup.plist"): b"nunca aparece",
         })
+        set_files_only(base_dir, udid, only)
         self.calls["backup"] = self.calls.get("backup", 0) + 1
         return snapshot_dir(base_dir, udid)
 

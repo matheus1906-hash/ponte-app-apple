@@ -762,20 +762,23 @@ class ImportDialog(QDialog):
 # ---------------------------------------------------------------------------
 class FilesAppDialog(QDialog):
     def __init__(self, settings: AppSettings, phone_used: int | None, parent: QWidget | None = None,
-                 updating: bool = False) -> None:
+                 updating: bool = False, everything: bool = False) -> None:
         super().__init__(parent)
-        self.setWindowTitle("App Arquivos pelo cabo")
+        self.setWindowTitle("Cópia do iPhone" if everything else "App Arquivos pelo cabo")
         self.setMinimumWidth(560)
         self.settings = settings
-        title = QLabel("Atualizar a cópia do iPhone" if updating else "Ler o app Arquivos e os dados dos apps")
+        title = QLabel("Atualizar a cópia do iPhone" if updating else (
+            "Ler o app Arquivos e os dados dos apps" if everything else "Ler o app Arquivos"))
         title.setObjectName("emptyTitle")
         text = QLabel(
             "A Apple não libera o app Arquivos por cabo diretamente. O caminho oficial é a "
-            "<b>cópia de segurança (backup)</b>: o Ponte pede o backup ao iPhone, guarda no PC e "
-            "mostra as pastas de “No meu iPhone” e os dados de cada app (ex.: mídias do WhatsApp) para "
-            "você navegar e baixar qualquer arquivo — zip, PDF, etc. Senhas (chaveiro) nunca são exibidas."
-            "<br><br>• A primeira vez copia o aparelho todo e pode levar de 10 minutos a 1 hora."
-            "<br>• As próximas copiam só o que mudou (bem mais rápido)."
+            "<b>cópia de segurança (backup)</b>: o Ponte pede o backup ao iPhone e "
+            + ("guarda tudo no PC: “No meu iPhone” e os dados de cada app (ex.: mídias do WhatsApp). "
+               "Senhas (chaveiro) nunca são exibidas." if everything else
+               "<b>guarda no PC só os arquivos de “No meu iPhone”</b> (zip, PDF, Downloads…). "
+               "O resto passa pelo cabo e é descartado.")
+            + "<br><br>• Na primeira vez o iPhone envia tudo, o que pode levar de 10 minutos a 1 hora."
+            "<br>• As próximas enviam só o que mudou (bem mais rápido)."
             "<br>• Arquivos que estão só no iCloud Drive não entram no backup — para esses, use o Wi‑Fi."
             "<br>• Mantenha o iPhone conectado e desbloqueado. Se ele pedir o código, digite no iPhone.")
         text.setObjectName("emptyText")
@@ -789,7 +792,7 @@ class FilesAppDialog(QDialog):
         self.space = QLabel()
         self.space.setObjectName("deviceSub")
         self.space.setWordWrap(True)
-        self._phone_used = phone_used
+        self._phone_used = phone_used if everything else None  # sem isso, só o app Arquivos ocupa o disco
         self.folder.textChanged.connect(self._update_space)
         self.keep = QCheckBox("Manter a cópia no PC (as próximas atualizações ficam muito mais rápidas)")
         self.keep.setChecked(settings.keep_backup)

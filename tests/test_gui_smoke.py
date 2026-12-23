@@ -123,7 +123,7 @@ def win_entry_role():
 
 def test_files_app_via_backup(app, tmp_path, monkeypatch):
     from ponte.gui import main_window
-    from ponte.gui.places import FILES_APP
+    from ponte.gui.places import EXPLORER, FILES_APP
 
     monkeypatch.setattr(main_window.FilesAppDialog, "exec", lambda self: 1)
     win, manager = make_window(tmp_path)
@@ -146,6 +146,10 @@ def test_files_app_via_backup(app, tmp_path, monkeypatch):
     got = tmp_path / "baixados" / "projeto.zip"
     original = tmp_path / "devices" / "DEMO-IPHONE-0001" / "files_app" / "Downloads" / "projeto.zip"
     assert got.read_bytes() == original.read_bytes()
+
+    win.open_place(EXPLORER)  # a cópia só tem o app Arquivos: refaz inteira antes de abrir
+    assert wait_until(app, lambda: win.place == EXPLORER and win.model.rowCount() >= 3, 20)
+    assert manager.calls["backup"] == 2
     win.close()
 
 

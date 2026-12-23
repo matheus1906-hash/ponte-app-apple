@@ -4,11 +4,13 @@ import sys
 import types
 from datetime import datetime, timezone
 
+import pymobiledevice3.services.mobilebackup2 as real  # antes de fake_pmd3 trocar os módulos
 import pytest
 
 from ponte.core.backend import (
     BackendUnavailableError,
     DeviceDisconnectedError,
+    DeviceError,
     DeviceLockedError,
     NotTrustedError,
     RemoteFileNotFoundError,
@@ -314,11 +316,17 @@ def _fake_backup_service(monkeypatch, run):
         def __init__(self, lockdown=None):
             pass
 
-        async def backup(self, full=True, backup_directory=".", progress_callback=None):
+        async def backup(self, full=True, backup_directory=".", progress_callback=None, filter_callback=None):
+            calls.append((full, filter_callback))
             await run(progress_callback)
 
+        selection_filter_callback = real.Mobilebackup2Service.selection_filter_callback
+
+    calls = []
     monkeypatch.setitem(sys.modules, "pymobiledevice3.services.mobilebackup2",
-                        types.SimpleNamespace(Mobilebackup2Service=Mobilebackup2Service))
+                        types.SimpleNamespace(Mobilebackup2Service=Mobilebackup2Service,
+                                              BackupSelectionRule=real.BackupSelectionRule))
+    return calls
 
 
 def test_async_backup_reports_progress(fake_pmd3, monkeypatch, tmp_path):
@@ -333,6 +341,46 @@ def test_async_backup_reports_progress(fake_pmd3, monkeypatch, tmp_path):
     seen = []
     manager.backup_files_app("UDID-1", tmp_path, seen.append, CancelToken())
     assert seen == [10.0, 60.0, 100.0]
+
+
+def test_backup_keeps_only_the_files_app_unless_asked(fake_pmd3, monkeypatch, tmp_path):
+    from ponte.core.backup_files import is_files_only, snapshot_dir, write_fake_backup
+
+    snap = snapshot_dir(tmp_path, "UDID-1")
+    lose = []
+
+    async def backup(_progress):
+        write_fake_backup(snap, {"Downloads/a.pdf": b"pdf"})
+        for f in lose:  # como se o filtro não reconhecesse nenhum arquivo
+            for p in snap.glob(f):
+                p.unlink()
+
+    calls = _fake_backup_service(monkeypatch, backup)
+    manager, _, _ = fake_pmd3
+
+    def run(everything=False):
+        manager.backup_files_app("UDID-1", tmp_path, lambda p: None, None, everything)
+        return calls[-1]
+
+    full, keep = run()
+    group = "/var/mobile/Containers/Shared/AppGroup/0A1B"
+    assert full and is_files_only(tmp_path, "UDID-1")
+    assert keep(real.BackupFile(file_name="x", device_name=f"{group}/File Provider Storage/Downloads/a.pdf"))
+    assert not keep(real.BackupFile(file_name="x", device_name="/var/mobile/Media/DCIM/100APPLE/IMG_1.HEIC"))
+    assert run()[0] is False and is_files_only(tmp_path, "UDID-1")  # atualiza a mesma cópia
+
+    full, keep = run(everything=True)  # falta o resto: refaz por inteiro, sem filtro
+    assert full and keep is None and not is_files_only(tmp_path, "UDID-1")
+    full, keep = run()  # já é completa: continua completa
+    assert not full and keep is None and not is_files_only(tmp_path, "UDID-1")
+
+    from ponte.core.backup_files import delete_snapshot
+
+    delete_snapshot(tmp_path, "UDID-1")
+    lose.append("??/*")
+    with pytest.raises(DeviceError, match="separar"):
+        run()
+    assert not snap.exists() and not is_files_only(tmp_path, "UDID-1")
 
 
 def test_stalled_async_backup_can_be_cancelled(fake_pmd3, monkeypatch, tmp_path):

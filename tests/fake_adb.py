@@ -181,6 +181,8 @@ class FakePhone:
         if name == "ls":
             return 0, "".join(f"{p.name}\n" for p in self.local(rest[0]).iterdir()) + "self\n", ""
         if name == "pm":
+            if "--user" not in args:  # como um Samsung com Pasta Segura
+                return 255, "", "Exception occurred:\njava.lang.SecurityException: user 150\n\tat com.android.Pilha\n"
             return 0, "".join(f"package:{p}\n" for p in self.packages), ""
         if name == "dumpsys":
             return 0, "Current Battery Service state:\n  status: 2\n  level: 81\n", ""

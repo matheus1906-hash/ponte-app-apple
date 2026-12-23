@@ -28,7 +28,7 @@ import sqlite3
 import tempfile
 import uuid
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -78,6 +78,35 @@ def has_snapshot(base: Path, udid: str) -> bool:
     return (snapshot_dir(base, udid) / "Manifest.db").is_file()
 
 
+def _files_only_mark(base: Path, udid: str) -> Path:
+    return Path(base) / f"{udid}.so-app-arquivos"  # fora da pasta da cópia, que é do iPhone
+
+
+def is_files_only(base: Path, udid: str) -> bool:
+    """A cópia guarda só o app Arquivos: serve para "No meu iPhone", não para o Explorador completo."""
+    return _files_only_mark(base, udid).is_file()
+
+
+def set_files_only(base: Path, udid: str, value: bool) -> None:
+    mark = _files_only_mark(base, udid)
+    if value:
+        mark.touch()
+    else:
+        mark.unlink(missing_ok=True)
+
+
+def files_app_missing(snapshot: Path) -> bool:
+    """O índice lista arquivos do app Arquivos, mas nenhum foi gravado (o filtro não os reconheceu)."""
+    manifest = Path(snapshot) / "Manifest.db"
+    if is_encrypted(snapshot) or not manifest.is_file():
+        return False  # criptografado: o índice só abre com a senha
+    with closing(sqlite3.connect(manifest.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        rows = db.execute("SELECT fileID, file FROM Files WHERE domain = ? AND flags = 1 AND relativePath LIKE ?",
+                          (LOCAL_STORAGE_DOMAIN, ROOT_PREFIX + "/%")).fetchall()
+    ids = [file_id for file_id, blob in rows if parse_mbfile(blob)[0]]
+    return bool(ids) and not any((Path(snapshot) / i[:2] / i).is_file() for i in ids)
+
+
 def is_encrypted(snapshot: Path) -> bool:
     try:
         with open(Path(snapshot) / "Manifest.plist", "rb") as fh:
@@ -123,6 +152,7 @@ def snapshot_size(snapshot: Path) -> int:
 
 def delete_snapshot(base: Path, udid: str) -> None:
     shutil.rmtree(snapshot_dir(base, udid), ignore_errors=True)
+    set_files_only(base, udid, False)
 
 
 # ----------------------------------------------------------------------------
@@ -261,7 +291,7 @@ class BackupFilesSession:
 
     def _load(self, manifest: Path) -> None:
         uri = manifest.resolve().as_uri() + "?mode=ro"
-        with sqlite3.connect(uri, uri=True) as db:
+        with closing(sqlite3.connect(uri, uri=True)) as db:  # aberto, o Windows não deixa atualizar a cópia
             if self.scope == "files":
                 rows = db.execute("SELECT fileID, domain, relativePath, flags, file FROM Files WHERE domain = ?",
                                   (LOCAL_STORAGE_DOMAIN,)).fetchall()
