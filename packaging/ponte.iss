@@ -83,6 +83,8 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 Filename: "{app}\{#AppExe}"; Description: "Abrir o Ponte agora"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
+; Aberto, o Ponte prenderia os proprios arquivos e religaria o adb: tem de ser o primeiro.
+Filename: "{sys}\taskkill.exe"; Parameters: "/f /im {#AppExe}"; Flags: runhidden; RunOnceId: "FecharPonte"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Ponte (Wi-Fi)"""; Flags: runhidden; RunOnceId: "RemoverFirewall"
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\setup_android.ps1"" -Remove -Quiet"; Flags: runhidden; RunOnceId: "RemoverAdb"
 
