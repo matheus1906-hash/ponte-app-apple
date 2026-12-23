@@ -10,6 +10,11 @@ Os arquivos `.sha256` servem para conferir se o download chegou íntegro.
 
 > No Windows, o SmartScreen pode mostrar "Editor desconhecido", porque o instalador ainda não tem assinatura digital. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 
+## Novidades da 2.0.1
+
+- **"No meu iPhone":** a cópia guarda no PC só os arquivos do app Arquivos, não mais o backup inteiro. A primeira leitura continua demorada, porque o iPhone envia tudo pelo cabo.
+- **Android com Pasta Segura (Samsung):** a lista "Arquivos de apps" voltou a aparecer.
+
 ## Novidades da 2.0.0
 
 - **Android pelo cabo** (Android 8 ou mais novo): galeria por data, baixar, enviar, renomear, excluir e importar só as fotos novas. Inclui armazenamento interno, cartão SD e pastas de apps, como a do WhatsApp.
